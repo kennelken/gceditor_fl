@@ -319,7 +319,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
         return DbCmdResult.fail('restoreIndices is expected to be not null when the replace parameters are specified');
       if ((restoreValues?.length ?? 0) <= 0) //
         return DbCmdResult.fail('restoreValues is expected to be not null when the replace parameters are specified');
-      if ((restoreColumns?.length ?? 0) <= 0) //
+      if (restoreColumns == null) // can be empty if the class does not have any fields
         return DbCmdResult.fail('restoreColumns is expected to be not null when the replace parameters are specified');
       if (restoreValues!.length != restoreIndices!.length) //
         return DbCmdResult.fail('restoreValues.length "${restoreValues!.length}" is not equal to restoreIndices.length "${restoreIndices!.length}"');
