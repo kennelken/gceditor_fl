@@ -126,8 +126,58 @@ jobs:
           name: macos-build
           path: build/macos/Build/Products/Release/gceditor.zip
 
+  build-mcp:
+    strategy:
+      matrix:
+        include:
+          - os: windows-2022
+            name: windows
+            extension: .exe
+          - os: ubuntu-latest
+            name: linux
+          - os: macos-latest
+            name: macos
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Git checkout
+        uses: actions/checkout@v4
+
+      - name: Init flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version: ${{env.flutterVersion}}
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Build mcp server
+        run: |
+          mkdir -p mcp_bin
+          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp${{ matrix.extension }}
+          ./mcp_bin/gceditor_mcp${{ matrix.extension }} --version
+
+      # archived here because upload-artifact does not preserve the executable permission
+      - name: Archive mcp server
+        working-directory: mcp_bin
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a ../gceditor_mcp_${{ matrix.name }}.zip gceditor_mcp.exe
+          else
+            zip -9 ../gceditor_mcp_${{ matrix.name }}.zip gceditor_mcp
+          fi
+
+      - name: Upload mcp server
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-${{ matrix.name }}
+          path: gceditor_mcp_${{ matrix.name }}.zip
+
   release:
-    needs: [build-windows, build-web, build-linux, build-macos]
+    needs: [build-windows, build-web, build-linux, build-macos, build-mcp]
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
     permissions:
@@ -156,6 +206,21 @@ jobs:
         with:
           name: macos-build
           path: macos-build
+
+      - name: Download mcp servers
+        uses: actions/download-artifact@v4
+        with:
+          pattern: mcp-*
+          path: mcp-builds
+          merge-multiple: true
+
+      - name: Add release tag to mcp servers names
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          for name in windows linux macos; do
+            mv "mcp-builds/gceditor_mcp_$name.zip" "gceditor_mcp_${name}_$TAG.zip"
+          done
 
       - name: Archive windows build
         uses: vimtor/action-zip@v1
@@ -190,4 +255,7 @@ jobs:
             gceditor_web_${{ github.event.release.tag_name }}.zip
             gceditor_linux_${{ github.event.release.tag_name }}.zip
             gceditor_macos_${{ github.event.release.tag_name }}.zip
+            gceditor_mcp_windows_${{ github.event.release.tag_name }}.zip
+            gceditor_mcp_linux_${{ github.event.release.tag_name }}.zip
+            gceditor_mcp_macos_${{ github.event.release.tag_name }}.zip
 
