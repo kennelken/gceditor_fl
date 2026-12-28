@@ -40,6 +40,25 @@ jobs:
           name: windows-build
           path: build/windows/x64/runner/Release
 
+      - name: Build mcp server
+        shell: bash
+        run: |
+          mkdir -p mcp_bin
+          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp.exe
+          ./mcp_bin/gceditor_mcp.exe --version
+
+      # archived here because upload-artifact does not preserve the executable permission
+      - name: Archive mcp server
+        shell: bash
+        working-directory: mcp_bin
+        run: 7z a ../gceditor_mcp_windows.zip gceditor_mcp.exe
+
+      - name: Upload mcp server
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-windows
+          path: gceditor_mcp_windows.zip
+
   build-web:
     runs-on: ubuntu-latest
     steps:
@@ -95,6 +114,25 @@ jobs:
           name: linux-build
           path: build/linux/x64/release/bundle
 
+      - name: Build mcp server
+        shell: bash
+        run: |
+          mkdir -p mcp_bin
+          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp
+          ./mcp_bin/gceditor_mcp --version
+
+      # archived here because upload-artifact does not preserve the executable permission
+      - name: Archive mcp server
+        shell: bash
+        working-directory: mcp_bin
+        run: zip -9 ../gceditor_mcp_linux.zip gceditor_mcp
+
+      - name: Upload mcp server
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-linux
+          path: gceditor_mcp_linux.zip
+
   build-macos:
     runs-on: macos-latest
     steps:
@@ -126,58 +164,27 @@ jobs:
           name: macos-build
           path: build/macos/Build/Products/Release/gceditor.zip
 
-  build-mcp:
-    strategy:
-      matrix:
-        include:
-          - os: windows-2022
-            name: windows
-            extension: .exe
-          - os: ubuntu-latest
-            name: linux
-          - os: macos-latest
-            name: macos
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Git checkout
-        uses: actions/checkout@v4
-
-      - name: Init flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: "stable"
-          flutter-version: ${{env.flutterVersion}}
-
-      - name: Get dependencies
-        run: flutter pub get
-
       - name: Build mcp server
+        shell: bash
         run: |
           mkdir -p mcp_bin
-          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp${{ matrix.extension }}
-          ./mcp_bin/gceditor_mcp${{ matrix.extension }} --version
+          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp
+          ./mcp_bin/gceditor_mcp --version
 
       # archived here because upload-artifact does not preserve the executable permission
       - name: Archive mcp server
+        shell: bash
         working-directory: mcp_bin
-        run: |
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            7z a ../gceditor_mcp_${{ matrix.name }}.zip gceditor_mcp.exe
-          else
-            zip -9 ../gceditor_mcp_${{ matrix.name }}.zip gceditor_mcp
-          fi
+        run: zip -9 ../gceditor_mcp_macos.zip gceditor_mcp
 
       - name: Upload mcp server
         uses: actions/upload-artifact@v4
         with:
-          name: mcp-${{ matrix.name }}
-          path: gceditor_mcp_${{ matrix.name }}.zip
+          name: mcp-macos
+          path: gceditor_mcp_macos.zip
 
   release:
-    needs: [build-windows, build-web, build-linux, build-macos, build-mcp]
+    needs: [build-windows, build-web, build-linux, build-macos]
     runs-on: ubuntu-latest
     if: github.event_name == 'release'
     permissions:
