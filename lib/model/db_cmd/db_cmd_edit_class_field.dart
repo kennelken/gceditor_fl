@@ -1,6 +1,7 @@
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
+import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db_network/data_table_column.dart';
@@ -104,7 +105,7 @@ class DbCmdEditClassField extends BaseDbCmd {
     final fieldsUsingInline = DbModelUtils.getFieldsUsingInlineClass(dbModel, entity);
     for (var fieldUsingInline in fieldsUsingInline) {
       for (var table in dbModel.cache.allDataTables) {
-        final fields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
+        final fields = dbModel.cache.getAllFieldsByClassId(table.classId) ?? [];
         final columnIndex = fields.indexOf(fieldUsingInline.$2);
         if (columnIndex <= -1) //
           continue;
@@ -118,7 +119,7 @@ class DbCmdEditClassField extends BaseDbCmd {
           final cellValues = row.values[columnIndex].listCellValues!;
           for (var j = 0; j < cellValues.length; j++) {
             final cellValue = cellValues[j];
-            final value = DbModelUtils.getInnerCellValue(dbModel, listInlineValuesByTableColumn?[(table.id)], listInlineField.id, i, j) ??
+            final value = DbModelUtils.getInnerCellValue(dbModel, listInlineValuesByTableColumn?[table.id], listInlineField.id, field.id, i, j) ??
                 DbModelUtils.convertSimpleValueIfPossible(
                     (cellValue as DataTableCellListInlineItem).values![inlineColumnIndex], field.typeInfo.type) ??
                 dbModel.cache.getDefaultValue(field).simpleValue;
@@ -167,6 +168,12 @@ class DbCmdEditClassField extends BaseDbCmd {
 
       if (newType!.type == ClassFieldType.reference && newType!.classId == null) //
         return DbCmdResult.fail('Class reference is not specified');
+
+      for (final type in [newType, newKeyType, newValueType]) {
+        final typeClass = dbModel.cache.getClass(type?.classId);
+        if (type?.type == ClassFieldType.reference && type?.classId != null && typeClass is! ClassMetaEntity && typeClass is! ClassMetaEntityEnum) //
+          return DbCmdResult.fail('Class with id "${type!.classId}" does not exist');
+      }
 
       defaultValue ??= field.defaultValue;
 
@@ -230,6 +237,8 @@ class DbCmdEditClassField extends BaseDbCmd {
           return DbCmdResult.fail('Specified type must not have interfaces');
 
         final newColumns = DbModelUtils.getListInlineColumns(dbModel, newValueType!)!;
+        if (newColumns.contains(field)) //
+          return DbCmdResult.fail('Specified type must not contain the edited field');
         for (var column in newColumns) {
           if (!column.typeInfo.type.isSimple()) //
             return DbCmdResult.fail('Specified type contains a column that is not simple');
@@ -280,9 +289,9 @@ class DbCmdEditClassField extends BaseDbCmd {
       newToExportValue: newToExportValue != null ? field.toExport : null,
       newType: newType != null ? ClassFieldDescriptionDataInfo.fromJson(field.typeInfo.toJson().clone()) : null,
       newKeyType:
-          newKeyType != null && field.keyTypeInfo != null ? ClassFieldDescriptionDataInfo.fromJson(field.keyTypeInfo!.toJson().clone()) : null,
+          newType != null && field.keyTypeInfo != null ? ClassFieldDescriptionDataInfo.fromJson(field.keyTypeInfo!.toJson().clone()) : null,
       newValueType:
-          newValueType != null && field.valueTypeInfo != null ? ClassFieldDescriptionDataInfo.fromJson(field.valueTypeInfo!.toJson().clone()) : null,
+          newType != null && field.valueTypeInfo != null ? ClassFieldDescriptionDataInfo.fromJson(field.valueTypeInfo!.toJson().clone()) : null,
       newDefaultValue: newDefaultValue != null ? field.defaultValue : null,
       valuesByTable: valuesByTable,
       listInlineValuesByTableColumn: listInlineValuesByTableColumn,

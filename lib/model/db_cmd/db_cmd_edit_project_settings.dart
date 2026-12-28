@@ -101,11 +101,15 @@ class DbCmdEditProjectSettings extends BaseDbCmd {
     }
 
     if (saveDelay != null) {
+      if (saveDelay! < 0) //
+        return DbCmdResult.fail('saveDelay can not be negative');
       if (saveDelay! > Config.maxSaveDelay) //
         return DbCmdResult.fail('saveDelay is too big. it is not recommended to set it to value higher than "${Config.maxSaveDelay}" seconds');
     }
 
     if (tooltipDelay != null) {
+      if (tooltipDelay! < 0) //
+        return DbCmdResult.fail('tooltipDelay can not be negative');
       if (tooltipDelay! > Config.maxTooltipDelay) //
         return DbCmdResult.fail('tooltipDelay is too big. it is not recommended to set it to value higher than "${Config.maxTooltipDelay}" seconds');
     }
@@ -140,11 +144,12 @@ class DbCmdEditProjectSettings extends BaseDbCmd {
   BaseDbCmd createUndoCmd(DbModel dbModel) {
     return DbCmdEditProjectSettings.values(
       timezone: timezone != null ? dbModel.settings.timeZone : null,
+      saveDelay: saveDelay != null ? dbModel.settings.saveDelay : null,
       generators: generators != null ? BaseGenerator.decodeGenerators(BaseGenerator.encodeGenerators(dbModel.settings.generators)) : null,
       autoGenerateEnumValues: autoGenerateEnumValues != null ? dbModel.settings.autoGenerateEnumValues : null,
-      outputPath: outputPath != null ? dbModel.settings.outputPath : null,
-      historyPath: historyPath != null ? dbModel.settings.historyPath : null,
-      authPath: authPath != null ? dbModel.settings.authPath : null,
+      outputPath: outputPath != null ? (dbModel.settings.outputPath ?? '') : null,
+      historyPath: historyPath != null ? (dbModel.settings.historyPath ?? '') : null,
+      authPath: authPath != null ? (dbModel.settings.authPath ?? '') : null,
       appFilesPath: appFilesPath != null ? dbModel.settings.appFilesPath : null,
       appFilesPathExcludeRegex: appFilesPathExcludeRegex != null ? dbModel.settings.appFilesPathExcludeRegex : null,
       tooltipDelay: tooltipDelay != null ? dbModel.settings.tooltipDelay : null,

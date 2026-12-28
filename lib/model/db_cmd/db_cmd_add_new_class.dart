@@ -101,7 +101,7 @@ class DbCmdAddNewClass extends BaseDbCmd {
         return DbCmdResult.fail('ClassMeta with id "$parentId" does not exist');
       }
       if (parent is! ClassMetaGroup) {
-        return DbCmdResult.fail('ClassMeta with id "$classMeta.id" is not a group');
+        return DbCmdResult.fail('ClassMeta with id "$parentId" is not a group');
       }
       entriesCount = parent.entries.length;
     }

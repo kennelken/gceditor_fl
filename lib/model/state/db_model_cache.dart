@@ -314,7 +314,7 @@ class DbModelCache {
       final parents = _parentClasses![entity]!;
 
       if (parents.isNotEmpty) {
-        final parent = parents[0];
+        final parent = parents.last; // the direct parent, the list starts from the root class
 
         if (subClassesOneLevel[parent] == null) //
           subClassesOneLevel[parent] = {};
@@ -375,6 +375,10 @@ class DbModelCache {
 
       implementingClasses.addAll(_subInterfaces![entity]!);
       implementingClasses.addAll(_subClasses![entity]!);
+      // subclasses inherit the interfaces of their parent classes
+      for (final implementingClass in implementingClasses.toList()) {
+        implementingClasses.addAll(_subClasses![implementingClass]!);
+      }
       _implementingClasses![entity] = implementingClasses.toList();
     }
   }
@@ -530,12 +534,13 @@ class DbModelCache {
     }
 
     if (!_allFields!.containsKey(entity)) {
-      final inheritedFields = <ClassMetaFieldDescription>[];
+      // the same interface can be inherited several times, but its fields must be listed only once
+      final uniqueFields = <ClassMetaFieldDescription>{};
       final allFields = <ClassMetaFieldDescription>[];
 
       final parent = getClass<ClassMetaEntity>(entity.parent);
       if (parent != null) {
-        inheritedFields.addAll(_getOrBuildAllFields(parent));
+        uniqueFields.addAll(_getOrBuildAllFields(parent));
       }
 
       final interfaces = entity.interfaces //
@@ -544,9 +549,10 @@ class DbModelCache {
           .toList();
 
       for (final interface in interfaces) {
-        inheritedFields.addAll(_getOrBuildAllFields(interface));
+        uniqueFields.addAll(_getOrBuildAllFields(interface));
       }
 
+      final inheritedFields = uniqueFields.toList();
       allFields.addAll(inheritedFields);
       allFields.addAll(entity.fields);
 

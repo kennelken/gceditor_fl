@@ -64,8 +64,7 @@ class DbCmdEditTable extends BaseDbCmd {
           for (var j = 0; j < allColumns.length; j++) {
             final column = allColumns[j];
             row.values.add(commandArgValues[column.id]?.values[i] ??
-                currentValues[column.id]?.values[i] ??
-                DbModelUtils.parseDefaultValueByFieldOrDefault(dbModel, column, column.defaultValue));
+                DbModelUtils.convertValueOrDefault(dbModel, currentValues[column.id]?.values[i], column));
           }
         }
       }
@@ -92,7 +91,8 @@ class DbCmdEditTable extends BaseDbCmd {
       return DbCmdResult.fail('Table with id "$entityId" is not a class');
 
     var newClass = dbModel.cache.getClass(table.classId) as ClassMetaEntity?;
-    if (classId != null) {
+    // an empty id is required to undo the first selection of a class
+    if (classId != null && classId!.isNotEmpty) {
       final classEntity = dbModel.cache.getClass(classId);
 
       if (classEntity == null) //
@@ -108,7 +108,9 @@ class DbCmdEditTable extends BaseDbCmd {
     }
 
     if (dataColumns != null) {
-      final allFields = dbModel.cache.getAllFields(newClass!).map((f) => f.id).toSet();
+      if (newClass == null) //
+        return DbCmdResult.fail('Table with id "$entityId" does not have a class');
+      final allFields = dbModel.cache.getAllFields(newClass).map((f) => f.id).toSet();
       for (var dataColumn in dataColumns!) {
         if (!allFields.contains(dataColumn.id)) //
           return DbCmdResult.fail('dataColumn id "${dataColumn.id}" is not found in table "${newClass.id}"');

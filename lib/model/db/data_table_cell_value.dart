@@ -54,8 +54,9 @@ class DataTableCellValue {
   factory DataTableCellValue.fromJson(dynamic json) {
     final result = DataTableCellValue();
 
-    result.simpleValue = json;
-    if (json is List<dynamic>) {
+    if (json is! List<dynamic>) {
+      result.simpleValue = json;
+    } else {
       result.listCellValues = json;
       final jsonMap = json.isNotEmpty ? json[0] : null;
       if (jsonMap is Map<String, dynamic>) {

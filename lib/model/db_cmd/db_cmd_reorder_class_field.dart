@@ -58,7 +58,7 @@ class DbCmdReorderClassField extends BaseDbCmd {
     final fieldsUsingInline = DbModelUtils.getFieldsUsingInlineClass(dbModel, entity);
     for (var fieldUsingInline in fieldsUsingInline) {
       for (var table in dbModel.cache.allDataTables) {
-        final fields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
+        final fields = dbModel.cache.getAllFieldsByClassId(table.classId) ?? [];
         final columnIndex = fields.indexOf(fieldUsingInline.$2);
         if (columnIndex <= -1) //
           continue;
@@ -105,7 +105,7 @@ class DbCmdReorderClassField extends BaseDbCmd {
     if (fieldIndex < 0 || fieldIndex >= entity.fields.length) //
       return DbCmdResult.fail('Incorrect indexFrom "$fieldIndex"');
 
-    if (fieldIndex + indexDelta < 0 || fieldIndex + indexDelta > entity.fields.length) //
+    if (fieldIndex + indexDelta < 0 || fieldIndex + indexDelta >= entity.fields.length) //
       return DbCmdResult.fail('Incorrect (fieldIndex + indexDelta) "${(fieldIndex + indexDelta)}"');
 
     return DbCmdResult.success();

@@ -66,7 +66,7 @@ class DbCmdEditTableCellValue extends BaseDbCmd {
       return DbCmdResult.fail('Row with id "$rowId" was not found');
 
     if (!DbModelUtils.validateValue(dbModel, field, value)) //
-      return DbCmdResult.fail('Value "$value" can not be set to field "$fieldId"');
+      return DbCmdResult.fail('Value "${value.toJson()}" can not be set to field "$fieldId"');
 
     final columnIndex = dbModel.cache.getAllFieldsByClassId(table.classId)!.indexWhere((e) => e.id == fieldId);
     if (value == table.rows[rowIndex].values[columnIndex]) //

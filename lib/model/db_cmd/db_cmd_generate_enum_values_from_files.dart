@@ -42,13 +42,15 @@ class DbCmdGenerateEnumValuesFromFiles extends BaseDbCmd {
   DbCmdResult doExecute(DbModel dbModel) {
     final entity = dbModel.cache.getClass(entityId) as ClassMetaEntityEnum;
 
-    oldValues = entity.values.map((e) => EnumValue.fromJson(e.toJson())).toList();
-
     if (newValues == null) {
       final scanned = scan(dbModel, entity);
+      // a successful scan returns at least the "Undefined" value
+      if (scanned.isEmpty) //
+        return DbCmdResult.fail('Can not scan files for enum "$entityId". Check the path of the application files and the regex');
       newValues = scanned;
     }
 
+    oldValues = entity.values.map((e) => EnumValue.fromJson(e.toJson())).toList();
     filesFound = newValues!.length;
     final oldIds = oldValues!.map((e) => e.id).toSet();
     valuesAdded = newValues!.where((e) => !oldIds.contains(e.id)).length;
@@ -136,7 +138,7 @@ class DbCmdGenerateEnumValuesFromFiles extends BaseDbCmd {
     final contentRegExpExclude = _tryParseRegExp(entity.fileContentRegexExclude);
 
     final results = <EnumValue>[];
-    final seen = <String>{};
+    final seen = <String>{'Undefined'};
 
     for (final file in files) {
       final relativePath = path.relative(file.path, from: projectDir.path);

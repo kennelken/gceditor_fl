@@ -70,7 +70,7 @@ class DbCmdAddDataRow extends BaseDbCmd {
 
       for (var i = 0; i < tableRowValues!.values.length; i++) {
         if (!DbModelUtils.validateValue(dbModel, allFields[i], tableRowValues!.values[i])) //
-          return DbCmdResult.fail('Invalid value "${tableRowValues!.values[i]}" at index "$index"');
+          return DbCmdResult.fail('Invalid value "${tableRowValues!.values[i].toJson()}" of field "${allFields[i].id}"');
       }
     }
 

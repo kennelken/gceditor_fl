@@ -34,6 +34,9 @@ class DbCmdFillColumn extends BaseDbCmd {
 
   @override
   DbCmdResult validate(DbModel dbModel) {
+    if (dataColumnsByTable == null) //
+      return DbCmdResult.fail('dataColumnsByTable is not specified');
+
     final validateDataColumnsResult = DbModelUtils.validateDataByColumns(dbModel, dataColumnsByTable);
     if (!validateDataColumnsResult.success) //
       return validateDataColumnsResult;
@@ -47,8 +50,8 @@ class DbCmdFillColumn extends BaseDbCmd {
 
     for (final tableId in this.dataColumnsByTable!.keys) {
       final table = dbModel.cache.getTable<TableMetaEntity>(tableId)!;
-      final allFields = dbModel.cache.getAllFieldsByClassId(table.classId);
-      dataColumnsByTable[table.id] = DbModelUtils.getDataColumns(dbModel, table, columns: allFields);
+      final columnsIds = this.dataColumnsByTable![tableId]!.map((e) => e.id).toList();
+      dataColumnsByTable[table.id] = DbModelUtils.getDataColumns(dbModel, table, columnsIds: columnsIds);
     }
 
     return DbCmdFillColumn.values(
