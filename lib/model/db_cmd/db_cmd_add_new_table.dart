@@ -1,4 +1,5 @@
 import 'package:gceditor/consts/config.dart';
+import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/data_table_row.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -93,7 +94,7 @@ class DbCmdAddNewTable extends BaseDbCmd {
         return DbCmdResult.fail('TableMeta with id "$parentId" does not exist');
       }
       if (parent is! TableMetaGroup) {
-        return DbCmdResult.fail('TableMeta with id "$tableMeta.id" is not a group');
+        return DbCmdResult.fail('TableMeta with id "$parentId" is not a group');
       }
       entriesCount = parent.entries.length;
     }
@@ -103,6 +104,30 @@ class DbCmdAddNewTable extends BaseDbCmd {
       return DbCmdResult.fail('Index "$index" is invalid');
     }
 
+    return tableMeta is TableMetaEntity ? _validateContent(dbModel, tableMeta as TableMetaEntity) : DbCmdResult.success();
+  }
+
+  /// A restored table contains data that might not fit the model, because its class could have been changed since the deletion.
+  DbCmdResult _validateContent(DbModel dbModel, TableMetaEntity table) {
+    if (table.classId.isEmpty) //
+      return table.rows.isEmpty ? DbCmdResult.success() : DbCmdResult.fail('Table "${table.id}" has rows but does not have a class');
+
+    final classEntity = dbModel.cache.getClass(table.classId);
+    if (classEntity is! ClassMetaEntity || classEntity.classType == ClassType.interface) //
+      return DbCmdResult.fail('Class "${table.classId}" of table "${table.id}" does not exist or is an interface');
+
+    final fields = dbModel.cache.getAllFields(classEntity);
+    final rowIds = <String>{};
+    for (final row in table.rows) {
+      if (!rowIds.add(row.id) || dbModel.cache.getTableRow(row.id) != null) //
+        return DbCmdResult.fail('Row with id "${row.id}" already exists');
+      if (row.values.length != fields.length) //
+        return DbCmdResult.fail('Row "${row.id}" has ${row.values.length} values, but class "${classEntity.id}" has ${fields.length} fields');
+      for (var i = 0; i < fields.length; i++) {
+        if (!DbModelUtils.isCompatibleValue(dbModel, fields[i], row.values[i])) //
+          return DbCmdResult.fail('Value of "${row.id}.${fields[i].id}" does not fit the type of the field');
+      }
+    }
     return DbCmdResult.success();
   }
 

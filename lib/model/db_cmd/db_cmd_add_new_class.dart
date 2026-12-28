@@ -1,6 +1,7 @@
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
+import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/class_meta_group.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -101,7 +102,7 @@ class DbCmdAddNewClass extends BaseDbCmd {
         return DbCmdResult.fail('ClassMeta with id "$parentId" does not exist');
       }
       if (parent is! ClassMetaGroup) {
-        return DbCmdResult.fail('ClassMeta with id "$classMeta.id" is not a group');
+        return DbCmdResult.fail('ClassMeta with id "$parentId" is not a group');
       }
       entriesCount = parent.entries.length;
     }
@@ -111,6 +112,42 @@ class DbCmdAddNewClass extends BaseDbCmd {
       return DbCmdResult.fail('Index "$index" is invalid');
     }
 
+    return classMeta is ClassMetaEntity ? _validateContent(dbModel, classMeta as ClassMetaEntity) : DbCmdResult.success();
+  }
+
+  /// A restored class might depend on the classes that were deleted or changed since its deletion.
+  DbCmdResult _validateContent(DbModel dbModel, ClassMetaEntity entity) {
+    final fields = <ClassMetaFieldDescription>{};
+
+    if (entity.parent != null) {
+      final parent = dbModel.cache.getClass(entity.parent);
+      if (parent is! ClassMetaEntity || parent.classType != ClassType.referenceType) //
+        return DbCmdResult.fail('Parent class "${entity.parent}" of class "${entity.id}" does not exist or can not be inherited');
+      fields.addAll(dbModel.cache.getAllFields(parent));
+    }
+
+    for (final interfaceId in entity.interfaces.nonNulls) {
+      final interface = dbModel.cache.getClass(interfaceId);
+      if (interface is! ClassMetaEntity || interface.classType != ClassType.interface) //
+        return DbCmdResult.fail('Interface "$interfaceId" of class "${entity.id}" does not exist');
+      fields.addAll(dbModel.cache.getAllFields(interface));
+    }
+
+    fields.addAll(entity.fields);
+    final fieldIds = <String>{};
+    for (final field in fields) {
+      if (!fieldIds.add(field.id)) //
+        return DbCmdResult.fail('Field "${field.id}" is declared several times in class "${entity.id}"');
+    }
+
+    for (final field in entity.fields) {
+      for (final type in [field.typeInfo, field.keyTypeInfo, field.valueTypeInfo]) {
+        final classId = type?.type == ClassFieldType.reference ? type!.classId : null;
+        final typeClass = dbModel.cache.getClass(classId);
+        if (classId != null && classId != entity.id && typeClass is! ClassMetaEntity && typeClass is! ClassMetaEntityEnum) //
+          return DbCmdResult.fail('Class "$classId" of field "${entity.id}.${field.id}" does not exist');
+      }
+    }
     return DbCmdResult.success();
   }
 

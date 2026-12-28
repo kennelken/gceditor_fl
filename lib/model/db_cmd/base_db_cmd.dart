@@ -50,9 +50,13 @@ abstract class BaseDbCmd {
   }
 
   DbCmdResult execute(DbModel dbModel) {
-    final validationResult = validate(dbModel);
-    if (!validationResult.success) {
-      return validationResult;
+    try {
+      final validationResult = validate(dbModel);
+      if (!validationResult.success) {
+        return validationResult;
+      }
+    } catch (e, callstack) {
+      return DbCmdResult.fail('${e.toString()}.\nclasstack: $callstack');
     }
 
     try {
@@ -62,6 +66,7 @@ abstract class BaseDbCmd {
 
       return result;
     } catch (e, callstack) {
+      dbModel.cache.invalidate(); // the model might be partially modified
       return DbCmdResult.fail('${e.toString()}.\nclasstack: $callstack');
     }
   }
