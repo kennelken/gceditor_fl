@@ -59,7 +59,7 @@ class DbCmdReorderDataRow extends BaseDbCmd {
     if (indexFrom < 0 || indexFrom >= table.rows.length) //
       return DbCmdResult.fail('Incorrect indexFrom "$indexFrom"');
 
-    if (indexTo < 0 || indexFrom > table.rows.length) //
+    if (indexTo < 0 || indexTo > table.rows.length) //
       return DbCmdResult.fail('Incorrect indexTo "$indexTo"');
 
     return DbCmdResult.success();

@@ -60,37 +60,37 @@ class DbCmdAddClassField extends BaseDbCmd {
           DbModelUtils.applyDataColumns(dbModel, table, dataColumnsByTable![table.id]!);
         }
       }
+    }
 
-      dbModel.cache.invalidate();
+    dbModel.cache.invalidate();
 
-      final fieldsUsingInline = DbModelUtils.getFieldsUsingInlineClass(dbModel, entity);
-      for (var fieldUsingInline in fieldsUsingInline) {
-        for (var table in dbModel.cache.allDataTables) {
-          final fields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
-          final columnIndex = fields.indexOf(fieldUsingInline.$2);
-          if (columnIndex <= -1) //
-            continue;
+    final fieldsUsingInline = DbModelUtils.getFieldsUsingInlineClass(dbModel, entity);
+    for (var fieldUsingInline in fieldsUsingInline) {
+      for (var table in dbModel.cache.allDataTables) {
+        final fields = dbModel.cache.getAllFieldsByClassId(table.classId) ?? [];
+        final columnIndex = fields.indexOf(fieldUsingInline.$2);
+        if (columnIndex <= -1) //
+          continue;
 
-          final listInlineField = fields[columnIndex];
-          final inlineColumns = DbModelUtils.getListInlineColumns(dbModel, listInlineField.valueTypeInfo!);
-          final inlineColumnIndex = inlineColumns!.indexOf(field);
+        final listInlineField = fields[columnIndex];
+        final inlineColumns = DbModelUtils.getListInlineColumns(dbModel, listInlineField.valueTypeInfo!);
+        final inlineColumnIndex = inlineColumns!.indexOf(field);
 
-          if (table.columnInnerCellFlex.containsKey(listInlineField.id)) {
-            final newColumnFlex = 1.0 / inlineColumns.length;
-            final flexes = table.columnInnerCellFlex[listInlineField.id]!;
-            flexes.insert(inlineColumnIndex, newColumnFlex);
-            flexes.normalize();
-          }
+        if (table.columnInnerCellFlex.containsKey(listInlineField.id)) {
+          final newColumnFlex = 1.0 / inlineColumns.length;
+          final flexes = table.columnInnerCellFlex[listInlineField.id]!;
+          flexes.insert(inlineColumnIndex, newColumnFlex);
+          flexes.normalize();
+        }
 
-          for (var i = 0; i < table.rows.length; i++) {
-            final row = table.rows[i];
-            final cellValues = row.values[columnIndex].listCellValues!;
-            for (var j = 0; j < cellValues.length; j++) {
-              final cellValue = cellValues[j];
-              final value = DbModelUtils.getInnerCellValue(dbModel, listInlineValuesByTableColumn?[table.id], field.id, i, j) ??
-                  dbModel.cache.getDefaultValue(field).simpleValue;
-              (cellValue as DataTableCellListInlineItem).values!.insert(inlineColumnIndex, value);
-            }
+        for (var i = 0; i < table.rows.length; i++) {
+          final row = table.rows[i];
+          final cellValues = row.values[columnIndex].listCellValues!;
+          for (var j = 0; j < cellValues.length; j++) {
+            final cellValue = cellValues[j];
+            final value = DbModelUtils.getInnerCellValue(dbModel, listInlineValuesByTableColumn?[table.id], listInlineField.id, field.id, i, j) ??
+                dbModel.cache.getDefaultValue(field).simpleValue;
+            (cellValue as DataTableCellListInlineItem).values!.insert(inlineColumnIndex, value);
           }
         }
       }
@@ -113,6 +113,9 @@ class DbCmdAddClassField extends BaseDbCmd {
 
     if (index < 0 || index > entity.fields.length) //
       return DbCmdResult.fail('invalid index "$index"');
+
+    if (!field.typeInfo.type.isSimple() && DbModelUtils.getFieldsUsingInlineClass(dbModel, entity).isNotEmpty) //
+      return DbCmdResult.fail('The field can not have a complex type because it is used in a multiValue list');
 
     for (final subclass in [entity, ...dbModel.cache.getImplementingClasses(entity)]) {
       final allFields = dbModel.cache.getAllFields(subclass);

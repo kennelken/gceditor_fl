@@ -68,6 +68,9 @@ class DbCmdDeleteClass extends BaseDbCmd {
             .any((f) => f.typeInfo.classId == classMeta.id || f.valueTypeInfo?.classId == classMeta.id || f.keyTypeInfo?.classId == classMeta.id)) //
           return DbCmdResult.fail('Class "${classMeta.id}" is used in class "${classEntity.id}"');
 
+        if (classEntity.parent == entityId) //
+          return DbCmdResult.fail('Class "${classMeta.id}" is a parent of class "${classEntity.id}"');
+
         if (classEntity.interfaces.any((element) => element == entityId))
           return DbCmdResult.fail('Class "${classMeta.id}" is used in class "${classEntity.id}"');
       }

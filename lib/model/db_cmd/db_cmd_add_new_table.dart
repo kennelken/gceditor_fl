@@ -93,7 +93,7 @@ class DbCmdAddNewTable extends BaseDbCmd {
         return DbCmdResult.fail('TableMeta with id "$parentId" does not exist');
       }
       if (parent is! TableMetaGroup) {
-        return DbCmdResult.fail('TableMeta with id "$tableMeta.id" is not a group');
+        return DbCmdResult.fail('TableMeta with id "$parentId" is not a group');
       }
       entriesCount = parent.entries.length;
     }

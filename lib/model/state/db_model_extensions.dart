@@ -26,6 +26,7 @@ import '../db/data_table_cell_list_inline_item.dart';
 import 'custom_data_classes.dart';
 
 final dateFormatter = DateFormat('yyyy.MM.dd HH:mm');
+final dateFormatterWithSeconds = DateFormat('yyyy.MM.dd HH:mm:ss');
 
 extension ClassFieldTypeExtensions on ClassFieldType {
   bool isList() {
@@ -349,11 +350,13 @@ class DbModelUtils {
     return result;
   }
 
-  static DataTableCellValue parseDefaultValueByFieldOrDefault(DbModel model, ClassMetaFieldDescription field, String value) {
-    return parseDefaultValueByField(model, field, value) ?? getDefaultValue(field.typeInfo.type);
+  static DataTableCellValue parseDefaultValueByFieldOrDefault(DbModel model, ClassMetaFieldDescription field, String value,
+      {bool validateReferences = true}) {
+    return parseDefaultValueByField(model, field, value, validateReferences: validateReferences) ?? getDefaultValue(field.typeInfo.type);
   }
 
-  static DataTableCellValue? parseDefaultValueByField(DbModel model, ClassMetaFieldDescription field, String value, {bool silent = false}) {
+  static DataTableCellValue? parseDefaultValueByField(DbModel model, ClassMetaFieldDescription field, String value,
+      {bool silent = false, bool validateReferences = true}) {
     return parseDefaultValue(
       model,
       field.typeInfo,
@@ -361,6 +364,7 @@ class DbModelUtils {
       field.valueTypeInfo,
       value,
       silent: silent,
+      validateReferences: validateReferences,
     );
   }
 
@@ -371,72 +375,36 @@ class DbModelUtils {
     ClassFieldDescriptionDataInfo? valueType,
     dynamic value, {
     bool silent = false,
+    bool validateReferences = true,
   }) {
     if (value is String && value.isEmpty || value == null) //
       return getDefaultValue(type.type);
 
     switch (type.type) {
       case ClassFieldType.undefined:
-        return null;
-
       case ClassFieldType.bool:
-        final result = value is bool ? value : Utils.tryParseBool(value);
-        return result == null ? null : DataTableCellValue.simple(result == true ? 1 : 0);
-
       case ClassFieldType.int:
       case ClassFieldType.long:
-        var result = value is int || value is double ? value : int.tryParse(value);
-        result ??= double.tryParse(value)?.toInt();
-        return result == null ? null : DataTableCellValue.simple(result);
-
       case ClassFieldType.color:
-        var result = value is int || value is double ? value : int.tryParse(value);
-        result ??= double.tryParse(value)?.toInt();
-        return result == null || result < Config.colorMinValue || result > Config.colorMaxValue ? null : DataTableCellValue.simple(result);
-
       case ClassFieldType.float:
       case ClassFieldType.double:
-        final result = value is int || value is double ? value : double.tryParse(value);
-        return result == null ? null : DataTableCellValue.simple(result);
-
       case ClassFieldType.string:
       case ClassFieldType.text:
-        return DataTableCellValue.simple(value);
-
       case ClassFieldType.reference:
-        if (!validateId(value)) //
-          return null;
-        return DataTableCellValue.simple(value);
-
       case ClassFieldType.date:
-        return DataTableCellValue.simple(simpleValueToText(parseDate(value)));
-
       case ClassFieldType.duration:
-        return DataTableCellValue.simple(simpleValueToText(parseDuration(value)));
-
       case ClassFieldType.vector2:
-        return DataTableCellValue.simple(simpleValueToText(parseVector2(value)));
-
       case ClassFieldType.vector2Int:
-        return DataTableCellValue.simple(simpleValueToText(parseVector2Int(value)));
-
       case ClassFieldType.vector3:
-        return DataTableCellValue.simple(simpleValueToText(parseVector3(value)));
-
       case ClassFieldType.vector3Int:
-        return DataTableCellValue.simple(simpleValueToText(parseVector3Int(value)));
-
       case ClassFieldType.vector4:
-        return DataTableCellValue.simple(simpleValueToText(parseVector4(value)));
-
       case ClassFieldType.vector4Int:
-        return DataTableCellValue.simple(simpleValueToText(parseVector4Int(value)));
-
       case ClassFieldType.rectangle:
-        return DataTableCellValue.simple(simpleValueToText(parseRectangle(value)));
-
       case ClassFieldType.rectangleInt:
-        return DataTableCellValue.simple(simpleValueToText(parseRectangleInt(value)));
+        if (type.type == ClassFieldType.reference && !validateReferences) //
+          return DataTableCellValue.simple(value.toString());
+        final result = _parseSimpleValue(type.type, value.toString());
+        return result == null || !validateSimpleValue(type.type, result) ? null : DataTableCellValue.simple(result);
 
       case ClassFieldType.list:
       case ClassFieldType.set:
@@ -444,7 +412,7 @@ class DbModelUtils {
           final list = jsonDecode(value) ?? [];
           final valuesList = (list as List<dynamic>)
               .map(
-                (e) => parseDefaultValue(model, valueType!, null, null, e.toString())?.simpleValue,
+                (e) => parseDefaultValue(model, valueType!, null, null, e.toString(), validateReferences: validateReferences)?.simpleValue,
               )
               .toList();
 
@@ -465,8 +433,8 @@ class DbModelUtils {
           final valuesList = (list as List<dynamic>)
               .map(
                 (v) => DataTableCellDictionaryItem.values(
-                  key: parseDefaultValue(model, keyType!, null, null, v['k'])?.simpleValue,
-                  value: parseDefaultValue(model, valueType!, null, null, v['v'])?.simpleValue,
+                  key: parseDefaultValue(model, keyType!, null, null, v['k'], validateReferences: validateReferences)?.simpleValue,
+                  value: parseDefaultValue(model, valueType!, null, null, v['v'], validateReferences: validateReferences)?.simpleValue,
                 ),
               )
               .toList();
@@ -489,7 +457,7 @@ class DbModelUtils {
               .map(
                 (e) => DataTableCellListInlineItem.values(
                   values: getListInlineColumnsWithValues(model, valueType!, e['vs'])!
-                      .map((p) => parseDefaultValue(model, p.$1.typeInfo, null, null, p.$2)!.simpleValue)
+                      .map((p) => parseDefaultValue(model, p.$1.typeInfo, null, null, p.$2, validateReferences: validateReferences)!.simpleValue)
                       .toList(),
                 ),
               )
@@ -506,6 +474,59 @@ class DbModelUtils {
             AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
           return null;
         }
+    }
+  }
+
+  /// Returns null if the text can not be parsed.
+  static dynamic _parseSimpleValue(ClassFieldType type, String value) {
+    switch (type) {
+      case ClassFieldType.bool:
+        final result = Utils.tryParseBool(value);
+        return result == null ? null : (result ? 1 : 0);
+
+      case ClassFieldType.int:
+      case ClassFieldType.long:
+      case ClassFieldType.color:
+        return _tryParseInt(value);
+
+      case ClassFieldType.float:
+      case ClassFieldType.double:
+        return int.tryParse(value) ?? double.tryParse(value);
+
+      case ClassFieldType.string:
+      case ClassFieldType.text:
+        return value;
+
+      case ClassFieldType.reference:
+        return validateId(value) ? value : null;
+
+      case ClassFieldType.date:
+        return simpleValueToText(parseDate(value));
+      case ClassFieldType.duration:
+        return simpleValueToText(parseDuration(value));
+      case ClassFieldType.vector2:
+        return simpleValueToText(parseVector2(value));
+      case ClassFieldType.vector2Int:
+        return simpleValueToText(parseVector2Int(value));
+      case ClassFieldType.vector3:
+        return simpleValueToText(parseVector3(value));
+      case ClassFieldType.vector3Int:
+        return simpleValueToText(parseVector3Int(value));
+      case ClassFieldType.vector4:
+        return simpleValueToText(parseVector4(value));
+      case ClassFieldType.vector4Int:
+        return simpleValueToText(parseVector4Int(value));
+      case ClassFieldType.rectangle:
+        return simpleValueToText(parseRectangle(value));
+      case ClassFieldType.rectangleInt:
+        return simpleValueToText(parseRectangleInt(value));
+
+      case ClassFieldType.undefined:
+      case ClassFieldType.list:
+      case ClassFieldType.listInline:
+      case ClassFieldType.set:
+      case ClassFieldType.dictionary:
+        return null;
     }
   }
 
@@ -605,7 +626,7 @@ class DbModelUtils {
       case ClassFieldType.float:
         return value is int || value is double && value >= Config.floatMinValue && value <= Config.floatMaxValue;
       case ClassFieldType.double:
-        return value is int || value is double;
+        return value is int || value is double && value.isFinite; // NaN and Infinity can not be saved to json
 
       case ClassFieldType.string:
       case ClassFieldType.text:
@@ -902,7 +923,8 @@ class DbModelUtils {
 
       if (columnData != null) {
         for (var j = 0; j < table.rows.length; j++) {
-          table.rows[j].values[i] = columnData.values[j];
+          // a column with the same id might have another type if the parent class or an interface has been changed
+          table.rows[j].values[i] = convertValueOrDefault(model, columnData.values[j].copy(), column);
         }
       }
     }
@@ -921,10 +943,36 @@ class DbModelUtils {
       return;
 
     final field = allFields[columnIndex];
-    final defaultValue = model.cache.getDefaultValue(field);
     for (var i = 0; i < table.rows.length; i++) {
-      table.rows[i].values.insert(columnIndex, defaultValue);
+      table.rows[i].values.insert(columnIndex, model.cache.getDefaultValue(field));
     }
+  }
+
+  /// Replaces the values of all rows, because the set of columns has been changed. Every cell gets its own value,
+  /// otherwise the commands that modify the values in place would affect several cells.
+  static void resetRowsToDefault(DbModel model, TableMetaEntity table) {
+    final fields = model.cache.getAllFieldsByClassId(table.classId) ?? [];
+    for (final row in table.rows) {
+      row.values = fields.map((e) => parseDefaultValueByFieldOrDefault(model, e, e.defaultValue)).toList();
+    }
+  }
+
+  /// Returns the value if it fits the field, converts it if possible, and returns the default value of the field otherwise.
+  static DataTableCellValue convertValueOrDefault(DbModel model, DataTableCellValue? value, ClassMetaFieldDescription field) {
+    DataTableCellValue? result;
+    if (value != null) {
+      if (field.typeInfo.type.hasMultiValueType()) {
+        result = _isValidListInline(model, field, value) ? value : null;
+      } else {
+        result = validateAndConvertValueIfRequired(model, value, field);
+      }
+    }
+    return result ?? parseDefaultValueByFieldOrDefault(model, field, field.defaultValue);
+  }
+
+  static bool _isValidListInline(DbModel model, ClassMetaFieldDescription field, DataTableCellValue value) {
+    final columnsCount = getListInlineColumns(model, field.valueTypeInfo!)!.length;
+    return (value.listInlineCellValues()?.every((e) => e.values?.length == columnsCount) ?? false) && validateValue(model, field, value);
   }
 
   static void deleteRowValuesAtColumn(TableMetaEntity table, int columnIndex) {
@@ -940,13 +988,7 @@ class DbModelUtils {
         final field = allFields[i];
         if (fields.contains(allFields[i])) {
           for (var j = 0; j < table.rows.length; j++) {
-            final currentValue = table.rows[j].values[i];
-            if (field.typeInfo.type.hasMultiValueType()) {
-              table.rows[j].values[i] = parseDefaultValueByFieldOrDefault(model, field, field.defaultValue);
-            } else {
-              table.rows[j].values[i] = validateAndConvertValueIfRequired(model, currentValue, field) ??
-                  parseDefaultValueByFieldOrDefault(model, field, field.defaultValue);
-            }
+            table.rows[j].values[i] = convertValueOrDefault(model, table.rows[j].values[i], field);
           }
         }
       }
@@ -1029,9 +1071,17 @@ class DbModelUtils {
     }
   }
 
+  static int? _tryParseInt(String value) {
+    final parsedFloat = double.tryParse(value);
+    return int.tryParse(value) ?? (parsedFloat != null && parsedFloat.isFinite ? parsedFloat.toInt() : null);
+  }
+
   static dynamic convertSimpleValueIfPossible(dynamic value, ClassFieldType type) {
     if (value == null) //
       return null;
+
+    if (type == ClassFieldType.duration && value == '') //
+      return null; // is parsed as zero, but "0s" should be used instead
 
     if (validateSimpleValue(type, value)) //
       return value;
@@ -1048,25 +1098,22 @@ class DbModelUtils {
 
       case ClassFieldType.int:
       case ClassFieldType.long:
-        final parsedInt = int.tryParse(value.toString());
-        if (parsedInt != null) //
-          return parsedInt;
-        final parsedFloat = double.tryParse(value.toString());
-        return parsedFloat?.toInt();
+        final parsedValue = _tryParseInt(value.toString());
+        return validateSimpleValue(type, parsedValue) ? parsedValue : null;
 
       case ClassFieldType.color:
-        final parsedValue = int.tryParse(value.toString()) ?? double.tryParse(value.toString())?.toInt();
+        final parsedValue = _tryParseInt(value.toString());
         return (parsedValue != null) && validateSimpleValue(type, parsedValue) ? parsedValue : null;
 
       case ClassFieldType.float:
       case ClassFieldType.double:
         final parsedFloat = double.tryParse(value.toString());
-        return parsedFloat;
+        return validateSimpleValue(type, parsedFloat) ? parsedFloat : null;
 
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.reference:
-        return value?.toString() ?? '';
+        return value.toString();
 
       case ClassFieldType.date:
       case ClassFieldType.duration:
@@ -1271,7 +1318,7 @@ class DbModelUtils {
 
   static String? simpleValueToText(dynamic value) {
     if (value is int || value is double || value is String) return value.toString();
-    if (value is DateTime) return dateFormatter.format(value);
+    if (value is DateTime) return (value.second == 0 ? dateFormatter : dateFormatterWithSeconds).format(value);
     if (value is Duration) return _durationToString(value);
     if (value is Vector2) return _vector2ToString(value);
     if (value is Vector2Int) return _vector2IntToString(value);
@@ -1471,18 +1518,19 @@ class DbModelUtils {
   }
 
   static void stealValues({
+    required DbModel model,
     required List<String> columnsFrom,
-    required List<String> columnsTo,
+    required List<ClassMetaFieldDescription> columnsTo,
     required List<DataTableRow> dataFrom,
     required List<DataTableRow> dataTo,
   }) {
-    final fromColumnIndexByToColumnIndex = columnsTo.map((e) => columnsFrom.indexWhere((ei) => ei == e)).toList().asMap();
+    final fromColumnIndexByToColumnIndex = columnsTo.map((e) => columnsFrom.indexWhere((ei) => ei == e.id)).toList().asMap();
 
     for (var i = 0; i < dataTo.length; i++) {
       for (var j = 0; j < columnsTo.length; j++) {
         final indexFrom = fromColumnIndexByToColumnIndex[j];
         if ((indexFrom ?? -1) > -1) {
-          dataTo[i].values[j] = dataFrom[i].values[indexFrom!];
+          dataTo[i].values[j] = convertValueOrDefault(model, dataFrom[i].values[indexFrom!].copy(), columnsTo[j]);
         }
       }
     }
@@ -1521,7 +1569,8 @@ class DbModelUtils {
         if (columnData == null) //
           return DataTableCellValue.simple(e.toString());
 
-        return DbModelUtils.parseDefaultValueByFieldOrDefault(model, columnData, e?.toString() ?? '');
+        // keep the invalid references, they are reported as problems and should not be lost
+        return DbModelUtils.parseDefaultValueByFieldOrDefault(model, columnData, e?.toString() ?? '', validateReferences: false);
       }).toList();
     return result;
   }
@@ -1547,7 +1596,7 @@ class DbModelUtils {
   static void specifyDataCellValues(DbModel model) {
     for (final table in model.cache.allDataTables) {
       if (table.classId.isEmpty) //
-        return;
+        continue;
 
       final fields = model.cache.getAllFieldsByClassId(table.classId);
       if (fields == null) {
@@ -1594,18 +1643,27 @@ class DbModelUtils {
 
   static List<(ClassMetaEntity classMeta, ClassMetaFieldDescription field)> getFieldsUsingInlineClass(DbModel dbModel, ClassMetaEntity classEntity) {
     final allFields = dbModel.cache.allClasses
-        .selectMany((c, _) => dbModel.cache
-            .getAllFields(c)
+        .selectMany((c, _) => c.fields // own fields only, otherwise the inherited ones would be processed several times
             .where((f) => f.typeInfo.type == ClassFieldType.listInline && f.valueTypeInfo?.classId == classEntity.id)
             .map((e) => (c, e)))
         .toList();
     return allFields;
   }
 
-  static dynamic getInnerCellValue(DbModel dbModel, List<DataTableColumnInlineValues>? listInlineValuesByTableColumn, String columnId, int i, int j) {
-    final list = listInlineValuesByTableColumn?.firstWhereOrNull((element) => element.columnId == columnId);
-    return list?.values[i][j];
+  static dynamic getInnerCellValue(
+    DbModel dbModel,
+    List<DataTableColumnInlineValues>? listInlineValuesByTableColumn,
+    String columnId,
+    String innerColumnId,
+    int i,
+    int j,
+  ) {
+    final list = listInlineValuesByTableColumn?.firstWhereOrNull((element) => element.columnId == _getInlineColumnKey(columnId, innerColumnId));
+    final values = list?.values.elementAtOrNull(i);
+    return values != null && j < values.length ? values[j] : null;
   }
+
+  static String _getInlineColumnKey(String columnId, String innerColumnId) => '$columnId.$innerColumnId';
 
   static Map<String, List<DataTableColumnInlineValues>> getInlineCellValuesByTable(DbModel dbModel, ClassMetaEntity entity) {
     final result = <String, List<DataTableColumnInlineValues>>{};
@@ -1613,7 +1671,7 @@ class DbModelUtils {
     final fieldsUsingInline = DbModelUtils.getFieldsUsingInlineClass(dbModel, entity);
     for (var fieldUsingInline in fieldsUsingInline) {
       for (var table in dbModel.cache.allDataTables) {
-        final fields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
+        final fields = dbModel.cache.getAllFieldsByClassId(table.classId) ?? [];
         final columnIndex = fields.indexOf(fieldUsingInline.$2);
         if (columnIndex <= -1) //
           continue;
@@ -1622,7 +1680,7 @@ class DbModelUtils {
         final inlineColumns = DbModelUtils.getListInlineColumns(dbModel, listInlineField.valueTypeInfo!)!;
         for (var k = 0; k < inlineColumns.length; k++) {
           result.addIfMissing(table.id, (_) => []);
-          final values = DataTableColumnInlineValues();
+          final values = DataTableColumnInlineValues()..columnId = _getInlineColumnKey(listInlineField.id, inlineColumns[k].id);
           result[table.id]!.add(values);
 
           for (var i = 0; i < table.rows.length; i++) {

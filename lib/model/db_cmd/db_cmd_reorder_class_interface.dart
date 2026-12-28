@@ -48,13 +48,7 @@ class DbCmdReorderClassInterface extends BaseDbCmd {
     dbModel.cache.invalidate();
 
     for (final table in allTablesUsingClass) {
-      final allFields = dbModel.cache.getAllFields(entity);
-      final defaultValues = allFields.map((e) => DbModelUtils.parseDefaultValueByFieldOrDefault(dbModel, e, e.defaultValue)).toList();
-
-      for (var i = 0; i < table.rows.length; i++) {
-        table.rows[i].values.clear();
-        table.rows[i].values.addAll(defaultValues);
-      }
+      DbModelUtils.resetRowsToDefault(dbModel, table);
     }
 
     DbModelUtils.applyManyDataColumns(dbModel, dataColumnsByTable);
@@ -78,7 +72,7 @@ class DbCmdReorderClassInterface extends BaseDbCmd {
     if (indexFrom < 0 || indexFrom >= entity.interfaces.length) //
       return DbCmdResult.fail('Incorrect indexFrom "$indexFrom"');
 
-    if (indexTo < 0 || indexFrom > entity.interfaces.length) //
+    if (indexTo < 0 || indexTo > entity.interfaces.length) //
       return DbCmdResult.fail('Incorrect indexTo "$indexTo"');
 
     return DbCmdResult.success();

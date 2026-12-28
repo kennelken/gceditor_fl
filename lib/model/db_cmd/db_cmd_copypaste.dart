@@ -79,10 +79,13 @@ class DbCmdCopyPaste extends BaseDbCmd {
         }
       }
 
+      final pastedIds = <dynamic>{};
+
       if (fromValues != null) {
         for (var row in fromValues!) {
           if (row.isNotEmpty) {
-            idSuffixes!.add(dbModel.cache.getTableByRowId(row[0]) != null ? DbModelUtils.getRandomId() : '');
+            final isUnique = pastedIds.add(row[0]) && dbModel.cache.getTableByRowId(row[0]) == null;
+            idSuffixes!.add(isUnique ? '' : DbModelUtils.getRandomId());
           }
         }
       }
@@ -110,7 +113,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
       return DbCmdResult.success();
     }
 
-    final toColumns = dbModel.cache.getAllFieldsByClassId(toTable!.classId)!.map((e) => e.id).toList();
+    final toColumns = dbModel.cache.getAllFieldsByClassId(toTable!.classId)!;
     final fromValues = this.fromValues != null //
         ? createRowsData(this.fromValues, fromColumns!, toTable, dbModel)!
         : fromIndices!.map((e) => fromTable!.rows[e]).toList();
@@ -119,6 +122,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
       final toValues = toIndices!.map((e) => toTable.rows[e]).toList();
 
       DbModelUtils.stealValues(
+        model: dbModel,
         columnsFrom: columnsFrom,
         columnsTo: toColumns,
         dataFrom: fromValues,
@@ -130,7 +134,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
           dbModel,
           restoreTableId!,
           restoreIndices!,
-          createRowsData(restoreValues, restoreColumns!, dbModel.cache.getTable<TableMetaEntity>(id)!, dbModel)!,
+          createRowsData(restoreValues, restoreColumns!, dbModel.cache.getTable<TableMetaEntity>(restoreTableId)!, dbModel)!,
           null,
           restoreColumns!,
         );
@@ -164,7 +168,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
     List<String> columnsFrom,
   ) {
     final toTable = dbModel.cache.getTable<TableMetaEntity>(toTableId)!;
-    final toColumns = dbModel.cache.getAllFieldsByClassId(toTable.classId)!.map((e) => e.id).toList();
+    final toColumns = dbModel.cache.getAllFieldsByClassId(toTable.classId)!;
 
     final toValues = <DataTableRow>[];
     for (var i = 0; i < toIndices.length; i++) {
@@ -178,6 +182,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
     }
 
     DbModelUtils.stealValues(
+      model: dbModel,
       columnsFrom: columnsFrom,
       columnsTo: toColumns,
       dataFrom: fromValues,
@@ -201,6 +206,24 @@ class DbCmdCopyPaste extends BaseDbCmd {
   DbCmdResult validate(DbModel dbModel) {
     final fromTable = dbModel.cache.getTable<TableMetaEntity>(fromTableId);
     final toTable = dbModel.cache.getTable<TableMetaEntity>(toTableId);
+
+    if (fromIndices != null && fromIndices!.isNotEmpty) {
+      if (fromTable == null) //
+        return DbCmdResult.fail('Table with id "$fromTableId" does not exist');
+      if (fromIndices!.any((e) => e < 0 || e >= fromTable.rows.length)) //
+        return DbCmdResult.fail('fromIndices has out of allowed range values');
+    }
+
+    if (delete != true) {
+      if (toTable == null) //
+        return DbCmdResult.fail('Table with id "$toTableId" does not exist');
+      if (toTable.classId.isEmpty) //
+        return DbCmdResult.fail('Table "$toTableId" does not have a class specified');
+      if (toIndices == null) //
+        return DbCmdResult.fail('toIndices is not specified');
+      if (replace == true && toIndices!.any((e) => e < 0 || e >= toTable.rows.length)) //
+        return DbCmdResult.fail('toTable does not contain some of the specified values');
+    }
 
     final fromValues = fromIndices?.map((e) => fromTable!.rows[e]).toList();
 
@@ -229,18 +252,13 @@ class DbCmdCopyPaste extends BaseDbCmd {
     if (delete == true) {
       if (fromTable == null) //
         return DbCmdResult.fail('Table with id "$fromTableId" does not exist');
-    }
-
-    if (fromIndices?.isNotEmpty ?? false) {
-      if (fromTable != null && fromIndices!.any((e) => e <= -1 || e >= fromTable.rows.length))
-        return DbCmdResult.fail('fromIndices has out of allowed range values');
+      if (fromIndices?.isEmpty ?? true) //
+        return DbCmdResult.fail('fromIndices can not be empty for delete command');
     }
 
     if ((toIndices?.isNotEmpty ?? false)) {
       if (toTable == null) //
         return DbCmdResult.fail('toTable is not specified');
-      if (replace == true && toIndices!.any((e) => e < 0 || e >= toTable.rows.length))
-        return DbCmdResult.fail('toTable does not contain some of the specified values');
       for (var index in toIndices!) {
         if (index <= -1 || index >= toTable.rows.length + toIndices!.length) //
           return DbCmdResult.fail('index "$index" is out of allowed range');
@@ -320,7 +338,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
     final toColumns = dbModel.cache.getAllFieldsByClassId(toTable?.classId ?? '')?.map((e) => e.id).toList();
     final commonColumnsList = fromColumns != null && toColumns != null ? toColumns.where((element) => fromColumns.contains(element)).toList() : null;
     final commonColumns = commonColumnsList?.toSet();
-    final commonColumnsIndexesInFrom = commonColumns?.map((e) => fromColumns!.indexOf(e)).toSet();
+    final commonColumnsIndexesInTo = commonColumns?.map((e) => toColumns!.indexOf(e)).toSet();
 
     if (delete == true) {
       return DbCmdCopyPaste.values(
@@ -339,7 +357,7 @@ class DbCmdCopyPaste extends BaseDbCmd {
         toTableId: toTableId,
         fromColumns: commonColumnsList,
         fromValues:
-            toIndices!.map((e) => DbModelUtils.encodeDataRowCell(toTable!.rows[e], includeColumnsIndexes: commonColumnsIndexesInFrom)).toList(),
+            toIndices!.map((e) => DbModelUtils.encodeDataRowCell(toTable!.rows[e], includeColumnsIndexes: commonColumnsIndexesInTo)).toList(),
         fromIndices: null,
         toIndices: toIndices,
         replace: true,

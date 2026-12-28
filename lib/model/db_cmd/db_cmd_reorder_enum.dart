@@ -52,7 +52,7 @@ class DbCmdReorderEnum extends BaseDbCmd {
     if (indexFrom < 0 || indexFrom >= entity.values.length) //
       return DbCmdResult.fail('Incorrect indexFrom "$indexFrom"');
 
-    if (indexTo < 0 || indexFrom > entity.values.length) //
+    if (indexTo < 0 || indexTo > entity.values.length) //
       return DbCmdResult.fail('Incorrect indexTo "$indexTo"');
 
     return DbCmdResult.success();

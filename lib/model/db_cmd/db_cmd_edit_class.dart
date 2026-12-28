@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
+import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db_network/data_table_column.dart';
@@ -59,13 +60,7 @@ class DbCmdEditClass extends BaseDbCmd {
       dbModel.cache.invalidate();
 
       for (final table in allTablesUsingClass) {
-        final allFields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
-        final defaultValues = allFields.map((e) => DbModelUtils.parseDefaultValueByFieldOrDefault(dbModel, e, e.defaultValue)).toList();
-
-        for (var i = 0; i < table.rows.length; i++) {
-          table.rows[i].values.clear();
-          table.rows[i].values.addAll(defaultValues);
-        }
+        DbModelUtils.resetRowsToDefault(dbModel, table);
       }
     }
 
@@ -91,11 +86,13 @@ class DbCmdEditClass extends BaseDbCmd {
     if (entity is! ClassMetaEntity) //
       return DbCmdResult.fail('Entity with id "$entityId" is not a class');
 
+    final newClassType = classType ?? entity.classType;
+    final newParentClassId = editParentClassId == true ? parentClassId : entity.parent;
+    if (newClassType == ClassType.valueType && newParentClassId != null) //
+      return DbCmdResult.fail('"${newClassType.name}" type can not have a parent class');
+
     if (classType != null) {
       if (classType == ClassType.valueType) {
-        if (entity.parent != null) //
-          return DbCmdResult.fail('"${classType!.name}" type can not have a parent class');
-
         final allSubclasses = dbModel.cache.getImplementingClasses(entity);
         if (allSubclasses.isNotEmpty) //
           return DbCmdResult.fail('"${classType!.name}" type can not have subclasses');
@@ -132,7 +129,7 @@ class DbCmdEditClass extends BaseDbCmd {
       if (parentClassId != null) {
         final newParentEntity = dbModel.cache.getClass(parentClassId);
 
-        if (entity.classType == ClassType.interface) //
+        if (newClassType == ClassType.interface) //
           return DbCmdResult.fail('Can\'t set a parent class of an interface');
 
         if (newParentEntity == null) //
@@ -144,13 +141,18 @@ class DbCmdEditClass extends BaseDbCmd {
         if (newParentEntity.classType == ClassType.interface) //
           return DbCmdResult.fail('Can\'t set an interface "$parentClassId" as a parent class');
 
+        if (newParentEntity == entity) //
+          return DbCmdResult.fail('Class "$entityId" can not be a parent of itself');
+
         if (dbModel.cache.getImplementingClasses(entity).contains(newParentEntity))
           return DbCmdResult.fail('Specified parent "$parentClassId" is incorrect because it is a child of entity "$entityId"');
 
         final parentFields = dbModel.cache.getAllFields(newParentEntity);
+        final currentParent = dbModel.cache.getClass<ClassMetaEntity>(entity.parent);
+        final currentParentFields = currentParent == null ? <ClassMetaFieldDescription>{} : dbModel.cache.getAllFields(currentParent).toSet();
         for (var subclass in [entity, ...dbModel.cache.getImplementingClasses(entity)]) {
-          for (var field in subclass.fields) {
-            if (parentFields.any((f) => f.id == field.id))
+          for (var field in dbModel.cache.getAllFields(subclass).where((f) => !currentParentFields.contains(f))) {
+            if (parentFields.any((f) => f != field && f.id == field.id)) // the same field can be inherited through several interfaces
               return DbCmdResult.fail('Specified parent "$parentClassId" already contains field "${field.id}" of "${subclass.id}"');
           }
         }
@@ -167,16 +169,21 @@ class DbCmdEditClass extends BaseDbCmd {
   BaseDbCmd createUndoCmd(DbModel dbModel) {
     final entity = dbModel.cache.getClass(entityId) as ClassMetaEntity;
 
+    // the parent class is removed when a class is turned into an interface
+    final changesParent = editParentClassId == true || classType == ClassType.interface;
+
     final dataColumnsByTable = <String, List<DataTableColumn>>{};
-    for (final table in DbModelUtils.getAllTablesUsingClass(dbModel, entity)) {
-      dataColumnsByTable[table.id] = DbModelUtils.getDataColumns(dbModel, table);
+    if (changesParent) {
+      for (final table in DbModelUtils.getAllTablesUsingClass(dbModel, entity)) {
+        dataColumnsByTable[table.id] = DbModelUtils.getDataColumns(dbModel, table);
+      }
     }
 
     return DbCmdEditClass.values(
       entityId: entityId,
-      editParentClassId: editParentClassId,
-      parentClassId: entity.parent,
-      valuesByTable: dataColumnsByTable,
+      editParentClassId: changesParent ? true : null,
+      parentClassId: changesParent ? entity.parent : null,
+      valuesByTable: changesParent ? dataColumnsByTable : null,
       classType: classType != null ? entity.classType : null,
       exportList: exportList != null ? (entity.exportList == true) : null,
     );

@@ -96,7 +96,11 @@ class DbCmdReorderMetaEntity extends BaseDbCmd {
     final entity = dbModel.cache.getEntity(entityId)!;
 
     final parent = dbModel.cache.getParent(entity) as IIdentifiable?;
-    final index = dbModel.cache.getIndex(entity);
+    var index = dbModel.cache.getIndex(entity) ?? 0;
+
+    // the entity is going to be before its current position, so it has to be inserted after the next one to get back
+    if (parent?.id == parentId && (this.index ?? 0) < index) //
+      index++;
 
     return DbCmdReorderMetaEntity.values(
       entityId: entity.id,

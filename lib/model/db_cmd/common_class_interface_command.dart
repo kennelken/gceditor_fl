@@ -38,6 +38,14 @@ mixin CommonClassInterfaceCommand {
       if (interface == entity) //
         return DbCmdResult.fail('Can\'t specify self as a parent interface "$interfaceId"');
 
+      if (dbModel.cache.getImplementingClasses(entity).contains(interface)) //
+        return DbCmdResult.fail('Can\'t use "$interfaceId" as a parent interface because it is derived from "$entityId"');
+
+      for (var i = 0; i < entity.interfaces.length; i++) {
+        if (i != index && entity.interfaces[i] == interfaceId) //
+          return DbCmdResult.fail('Class "$entityId" already contains interface "$interfaceId"');
+      }
+
       final subclasses = [entity, ...dbModel.cache.getImplementingClasses(entity)];
 
       ClassMetaEntity? interfaceToReplace;
@@ -54,26 +62,12 @@ mixin CommonClassInterfaceCommand {
       }
 
       for (final subclass in subclasses) {
-        var allFields = dbModel.cache.getAllFields(subclass);
-        if (subclass == entity) {
-          allFields = allFields.toList();
-          allFields.removeWhere((e) => allInterfaceFields.contains(e));
-        }
+        final allFields = dbModel.cache.getAllFields(subclass);
 
         for (final interfaceField in allInterfaceFields) {
-          if (allFields.any((e) => e.id == interfaceField.id)) //
+          if (allFields.any((e) => e != interfaceField && e.id == interfaceField.id)) // the same field can be inherited in several ways
             return DbCmdResult.fail('Field with id "${interfaceField.id}" already exists in class "${subclass.id}"');
         }
-
-        var allInterfaces = dbModel.cache.getParentInterfaces(entity);
-        if (interfaceToReplace != null) {
-          final interfaceToReplaceInterfaces = [interfaceToReplace, ...dbModel.cache.getParentInterfaces(interfaceToReplace)];
-          allInterfaces = allInterfaces.toList();
-          allInterfaces.removeWhere((e) => interfaceToReplaceInterfaces.contains(e));
-        }
-
-        if (allInterfaces.contains(interface)) //
-          return DbCmdResult.fail('Subclass "${subclass.id}" already contains interface "$interfaceId"');
       }
     }
 
@@ -92,7 +86,7 @@ mixin CommonClassInterfaceCommand {
 
       for (final table in dbModel.cache.allDataTables) {
         final allFields = dbModel.cache.getAllFieldsByClassId(table.classId);
-        final interferingFields = allFields!.where((f) => interfaceFields.contains(f)).toList();
+        final interferingFields = (allFields ?? []).where((f) => interfaceFields.contains(f)).toList();
 
         final dataColumns = DbModelUtils.getDataColumns(dbModel, table, columns: interferingFields);
         if (dataColumns.isNotEmpty) //
@@ -129,13 +123,7 @@ mixin CommonClassInterfaceCommand {
     dbModel.cache.invalidate();
 
     for (final table in allTablesUsingClass) {
-      final allFields = dbModel.cache.getAllFieldsByClassId(table.classId)!;
-      final defaultValues = allFields.map((e) => DbModelUtils.parseDefaultValueByFieldOrDefault(dbModel, e, e.defaultValue)).toList();
-
-      for (var i = 0; i < table.rows.length; i++) {
-        table.rows[i].values.clear();
-        table.rows[i].values.addAll(defaultValues);
-      }
+      DbModelUtils.resetRowsToDefault(dbModel, table);
     }
 
     DbModelUtils.applyManyDataColumns(dbModel, dataColumnsByTable);
