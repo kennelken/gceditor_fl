@@ -13,7 +13,7 @@ import 'package:gceditor/model/db/generator_csharp.dart';
 import 'package:gceditor/utils/utils.dart';
 
 import '../../model/db/generator_java.dart';
-import 'generators_job.dart';
+import 'generators_common.dart';
 
 class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with OutputFolderSaver, FilesComparer {
   static final _newLineRegExp = RegExp(r'[\r\n]+');

@@ -1,5 +1,4 @@
 import 'package:collection/collection.dart';
-import 'package:flutter/foundation.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_class_field.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_class_interface.dart';
@@ -30,6 +29,7 @@ import 'package:gceditor/model/db_cmd/db_cmd_resize_inner_cell.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_enum_file_settings.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_generate_enum_values_from_files.dart';
 import 'package:json_annotation/json_annotation.dart';
+import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
 
 import 'db_cmd_delete_class_interface.dart';

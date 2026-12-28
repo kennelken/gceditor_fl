@@ -7,6 +7,7 @@ import 'package:gceditor/components/properties/primitives/property_string_view.d
 import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
@@ -17,7 +18,7 @@ import 'package:gceditor/model/db_cmd/db_cmd_edit_table.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 
@@ -32,13 +33,13 @@ class TableMetaTablePropertiesViewProperties extends ConsumerWidget {
   @override
   Widget build(context, ref) {
     final model = ref.watch(clientStateProvider).state.model;
-    final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+    final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
       MetaValueCoordinates(tableId: data.id),
       ref.watch(clientFindStateProvider).state,
       ref.watch(clientNavigationServiceProvider).state,
     );
 
-    final parentInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+    final parentInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
       MetaValueCoordinates(tableId: data.id, parentClass: data.classId.isEmpty ? null : data.classId),
       ref.watch(clientFindStateProvider).state,
       ref.watch(clientNavigationServiceProvider).state,
@@ -52,7 +53,7 @@ class TableMetaTablePropertiesViewProperties extends ConsumerWidget {
           value: data.id,
           canBeEmpty: false,
           saveCallback: (v) => DbCmdEditMetaEntityId.values(entityId: data.id, newValue: v),
-          inputFormatters: Config.filterId,
+          inputFormatters: UiConfig.filterId,
           inputDecoration: idInputDecoration,
         ),
         kStyle.kPropertiesVerticalDivider,
@@ -78,7 +79,7 @@ class TableMetaTablePropertiesViewProperties extends ConsumerWidget {
         PropertyStringView(
           title: Loc.get.rowHeightMultiplier,
           value: data.rowHeightMultiplier?.toString() ?? '1',
-          inputFormatters: Config.filterCellTypeFloat,
+          inputFormatters: UiConfig.filterCellTypeFloat,
           saveCallback: _handleRowHeightChanged,
         ),
         kStyle.kPropertiesVerticalDivider,

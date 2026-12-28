@@ -46,3 +46,6 @@ app.*.map.json
 /android/app/release
 
 .widget_preview
+
+# Compiled MCP server
+/mcp_bin/

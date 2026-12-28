@@ -14,6 +14,7 @@ import 'package:gceditor/screens/logger_screen.dart';
 import 'components/logger_panel.dart';
 import 'consts/routes.dart';
 import 'managers/startup/startup_manager.dart';
+import 'model/log_level.dart';
 import 'model/model_root.dart';
 import 'model/state/log_state.dart';
 import 'model/state/menubar_state.dart';
@@ -28,6 +29,7 @@ BuildContext? get popupContext => navigatorKey.currentState?.overlay?.context;
 
 Future<void> main([List<String>? args]) async {
   mainArgs = args;
+  AppLog.handler = (level, message) => providerContainer.read(logStateProvider).addMessage(LogEntry(level, message));
 
   StartupManager.instance.createNewLoginFlowIfRequired(
     () {

@@ -23,6 +23,7 @@ import 'package:gceditor/model/state/client_problems_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/pinned_items_state.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
@@ -122,7 +123,7 @@ class DataTableCellReferenceView extends ConsumerWidget {
               addNull: classEntity is ClassMetaEntity,
               isEnabled: (_) => true,
               showTooltip: false,
-              inputDecoration: DbModelUtils.getDataCellInputDecoration(
+              inputDecoration: DbModelUiUtils.getDataCellInputDecoration(
                 coordinates,
                 ref.watch(clientProblemsStateProvider).state,
                 ref.watch(clientFindStateProvider).state,

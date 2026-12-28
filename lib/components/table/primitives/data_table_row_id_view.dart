@@ -7,8 +7,8 @@ import 'package:gceditor/components/properties/primitives/delete_button.dart';
 import 'package:gceditor/components/properties/primitives/icon_button_transparent.dart';
 import 'package:gceditor/components/table/primitives/data_table_cell_view.dart';
 import 'package:gceditor/components/tooltip_wrapper.dart';
-import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/data_table_row.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
@@ -20,6 +20,7 @@ import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/pinned_items_state.dart';
 import 'package:gceditor/model/state/service/client_data_selection_state.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
@@ -55,15 +56,15 @@ class DataTableRowIdView extends ConsumerWidget {
   @override
   Widget build(context, ref) {
     final model = clientModel;
-    final height = DbModelUtils.getTableRowsHeight(model, table: table);
+    final height = DbModelUiUtils.getTableRowsHeight(model, table: table);
 
     ref.watch(columnSizeChangedProvider);
-    final width = DbModelUtils.getTableIdsColumnWidth(table);
+    final width = DbModelUiUtils.getTableIdsColumnWidth(table);
 
     final navData = ref.watch(clientNavigationServiceProvider).state.navigationData;
     final isNavHighlighted = row != null && navData != null && navData.tableId == table.id && navData.rowIndex == index;
 
-    final defaultDecoration = DbModelUtils.getDataTableIdBoxDecoration(
+    final defaultDecoration = DbModelUiUtils.getDataTableIdBoxDecoration(
       coordinates,
       ref.watch(clientFindStateProvider).state,
       ref.watch(clientNavigationServiceProvider).state,
@@ -137,7 +138,7 @@ class DataTableRowIdView extends ConsumerWidget {
                   behavior: kScrollNoScroll,
                   child: TextField(
                     controller: _controller,
-                    inputFormatters: Config.filterId,
+                    inputFormatters: UiConfig.filterId,
                     focusNode: _focusNode,
                     decoration: kStyle.kInputTextStylePropertiesTableRowId,
                   ),
@@ -221,7 +222,7 @@ class DataTableRowIdView extends ConsumerWidget {
     if (_focusNode.hasFocus) {
       if (!_hadFocus) {
         _hadFocus = true;
-        DbModelUtils.selectAll(_controller);
+        DbModelUiUtils.selectAll(_controller);
       }
       return;
     }
@@ -257,16 +258,16 @@ class DataTableRowIdView extends ConsumerWidget {
   }
 
   void _handleHorizontalDragStart(DragStartDetails details) {
-    _initialWidth = DbModelUtils.getTableIdsColumnWidth(table, false);
+    _initialWidth = DbModelUtils.getTableIdsColumnWidth(table);
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
-    if (_initialWidth != null && _initialWidth != DbModelUtils.getTableIdsColumnWidth(table, false)) {
+    if (_initialWidth != null && _initialWidth != DbModelUtils.getTableIdsColumnWidth(table)) {
       providerContainer.read(clientOwnCommandsStateProvider).addCommand(
             DbCmdResizeColumn.values(
               tableId: table.id,
               toResizeIds: true,
-              width: DbModelUtils.getTableIdsColumnWidth(table, false),
+              width: DbModelUtils.getTableIdsColumnWidth(table),
               oldWidth: _initialWidth!,
             ),
           );

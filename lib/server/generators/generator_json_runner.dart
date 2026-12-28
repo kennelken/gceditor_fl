@@ -6,7 +6,7 @@ import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/server/generators/json/generator_json_root.dart';
 import 'package:sort_json/utils/json_sorter.dart';
 
-import 'generators_job.dart';
+import 'generators_common.dart';
 
 class GeneratorJsonRunner extends BaseGeneratorRunner<GeneratorJson> with OutputFolderSaver, FilesComparer {
   @override

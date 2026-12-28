@@ -4,7 +4,7 @@ import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/pinned_items_state.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 
@@ -24,13 +24,13 @@ class DataTableRowsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = DbModelUtils.getTableWidth(clientModel, table, false);
+    final width = DbModelUiUtils.getTableWidth(clientModel, table, false);
 
     if (pinnedItems == null) //
       _navigateToSelectedItem(context);
 
     final rows = pinnedItems?.map((e) => e.row).toList() ?? table.rows;
-    final itemExtent = DbModelUtils.getTableRowsHeight(clientModel, table: table);
+    final itemExtent = DbModelUiUtils.getTableRowsHeight(clientModel, table: table);
     final height = pinnedItems != null ? pinnedItems!.length * itemExtent : null;
 
     return ScrollConfiguration(
@@ -72,7 +72,7 @@ class DataTableRowsView extends StatelessWidget {
     }
 
     if (navigationData.tableId == table.id && navigationData.rowIndex != null) {
-      final rowHeight = DbModelUtils.getTableRowsHeight(clientModel, table: table);
+      final rowHeight = DbModelUiUtils.getTableRowsHeight(clientModel, table: table);
       scrollControllerVertical.animateTo(
         rowHeight * navigationData.rowIndex!,
         duration: kScrollListDuration,
@@ -80,7 +80,7 @@ class DataTableRowsView extends StatelessWidget {
       );
 
       scrollControllerHorizontal.animateTo(
-        navigationData.fieldId == null ? 0 : DbModelUtils.getTableWidth(clientModel, table, false, upToFieldId: navigationData.fieldId),
+        navigationData.fieldId == null ? 0 : DbModelUiUtils.getTableWidth(clientModel, table, false, upToFieldId: navigationData.fieldId),
         duration: kScrollListDuration,
         curve: Curves.easeInOut,
       );

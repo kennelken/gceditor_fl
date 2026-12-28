@@ -10,7 +10,7 @@ import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
 import 'package:gceditor/utils/utils.dart';
 
-import 'generators_job.dart';
+import 'generators_common.dart';
 
 class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with OutputFolderSaver, FilesComparer {
   static const _indent = '    ';

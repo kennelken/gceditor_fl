@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gceditor/client/client_app.dart';
+import 'package:gceditor/model/project_context.dart';
 import 'package:gceditor/model/db_network/authentication_data.dart';
 import 'package:gceditor/server/server_app.dart';
 
@@ -14,7 +15,8 @@ class AppState {
   String? ipAddress;
   int? port;
   AuthenticationData? authData;
-  File? projectFile;
+  File? get projectFile => ProjectContext.projectFile;
+  set projectFile(File? value) => ProjectContext.projectFile = value;
   Directory? output;
   File? authListFile;
   ServerApp? serverApp;

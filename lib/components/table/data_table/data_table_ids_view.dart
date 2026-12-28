@@ -10,7 +10,7 @@ import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_data_row.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/pinned_items_state.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -66,7 +66,7 @@ class _DataTableIdsViewState extends State<DataTableIdsView> {
     final indexes =
         widget.pinnedItems != null ? widget.pinnedItems!.map((e) => e.index).toList() : IntRange(0, widget.table.rows.length - 1).toList();
 
-    final itemExtent = DbModelUtils.getTableRowsHeight(clientModel, table: widget.table);
+    final itemExtent = DbModelUiUtils.getTableRowsHeight(clientModel, table: widget.table);
     final height = widget.pinnedItems != null ? widget.pinnedItems!.length * itemExtent : null;
 
     return Consumer(
@@ -74,7 +74,7 @@ class _DataTableIdsViewState extends State<DataTableIdsView> {
         ref.watch(columnSizeChangedProvider);
 
         return SizedBox(
-          width: DbModelUtils.getTableIdsColumnWidth(widget.table),
+          width: DbModelUiUtils.getTableIdsColumnWidth(widget.table),
           child: SizedBox(
             height: height,
             child: ScrollConfiguration(
@@ -118,7 +118,7 @@ class _DataTableIdsViewState extends State<DataTableIdsView> {
   }
 
   void _handleScrollDataTable() {
-    final rowHeight = DbModelUtils.getTableRowsHeight(clientModel, table: widget.table);
+    final rowHeight = DbModelUiUtils.getTableRowsHeight(clientModel, table: widget.table);
     final index = providerContainer.read(scrollDataTableProvider).value + 10;
 
     widget.scrollController.animateTo(

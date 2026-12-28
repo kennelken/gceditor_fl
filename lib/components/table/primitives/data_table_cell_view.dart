@@ -15,7 +15,7 @@ import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_problems_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/style_state.dart';
 
 import 'data_table_cell_list_inline_view.dart';
@@ -49,8 +49,8 @@ class DataTableCellView extends StatelessWidget {
     final classEntity = model.cache.getClass<ClassMetaEntity>(table.classId);
     final columns = model.cache.getAllFields(classEntity!);
     final field = columns[index];
-    final width = DbModelUtils.getTableColumnWidth(table, field);
-    final height = DbModelUtils.getTableRowsHeight(model, table: table);
+    final width = DbModelUiUtils.getTableColumnWidth(table, field);
+    final height = DbModelUiUtils.getTableRowsHeight(model, table: table);
 
     return Container(
       decoration: kStyle.kDataTableCellBoxDecoration,
