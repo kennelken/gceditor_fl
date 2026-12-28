@@ -7,6 +7,7 @@ import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/enum_value.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_delete_enum_value.dart';
@@ -16,7 +17,7 @@ import 'package:gceditor/model/state/app_state.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -75,7 +76,7 @@ class _EnumValueViewState extends State<EnumValueView> {
       final navData = ref.watch(clientNavigationServiceProvider).state.navigationData;
       final isNavHighlighted = navData != null && navData.classId == widget.entity.id && navData.enumValueId == widget.data.id;
 
-      final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+      final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
         MetaValueCoordinates(classId: widget.entity.id, enumId: widget.data.id),
         ref.watch(clientFindStateProvider).state,
         ref.watch(clientNavigationServiceProvider).state,
@@ -99,7 +100,7 @@ class _EnumValueViewState extends State<EnumValueView> {
               child: TextField(
                 controller: _idController,
                 focusNode: _idFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 readOnly: widget.entity.autoByFile,
                 decoration: idInputDecoration.copyWith(
                   fillColor: kColorTransparent,
@@ -205,7 +206,7 @@ class _EnumValueViewState extends State<EnumValueView> {
   void _handleIdChanged() {
     if (widget.entity.autoByFile) return;
     if (_idFocusNode.hasFocus) {
-      DbModelUtils.selectAllIfDefaultId(_idController);
+      DbModelUiUtils.selectAllIfDefaultId(_idController);
       return;
     }
 
@@ -222,7 +223,7 @@ class _EnumValueViewState extends State<EnumValueView> {
   void _handleDescriptionFocusChanged() {
     if (widget.entity.autoByFile) return;
     if (_descriptionFocusNode.hasFocus) {
-      DbModelUtils.selectAllIfDefault(_descriptionController, Config.newEnumValueDefaultDescription);
+      DbModelUiUtils.selectAllIfDefault(_descriptionController, Config.newEnumValueDefaultDescription);
       return;
     }
 

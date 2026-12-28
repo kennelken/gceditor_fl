@@ -10,6 +10,7 @@ import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/model/state/table_selection_state.dart';
@@ -39,11 +40,11 @@ class DataTableColumnHeadView extends ConsumerWidget {
 
   @override
   Widget build(context, ref) {
-    final width = DbModelUtils.getTableColumnWidth(table, field);
+    final width = DbModelUiUtils.getTableColumnWidth(table, field);
     final actionsMode = ref.watch(clientViewModeStateProvider).state.actionsMode;
 
     final decoration = kStyle.kDataTableHeadBoxDecorationNoRight.copyWith(
-      color: DbModelUtils.getMetaFieldColor(
+      color: DbModelUiUtils.getMetaFieldColor(
         coordinates,
         ref.watch(clientFindStateProvider).state,
         ref.watch(clientNavigationServiceProvider).state,
@@ -59,7 +60,7 @@ class DataTableColumnHeadView extends ConsumerWidget {
         children: [
           Expanded(
             child: TooltipWrapper(
-              message: DbModelUtils.getColumnHeaderTooltip(clientModel, field),
+              message: DbModelUiUtils.getColumnHeaderTooltip(clientModel, field),
               child: TextButtonTransparent(
                 onClick: _handleFieldClick,
                 child: Row(
@@ -134,16 +135,16 @@ class DataTableColumnHeadView extends ConsumerWidget {
   }
 
   void _handleHorizontalDragStart(DragStartDetails details) {
-    _initialWidth = DbModelUtils.getTableColumnWidth(table, field, false);
+    _initialWidth = DbModelUtils.getTableColumnWidth(table, field);
   }
 
   void _handleHorizontalDragEnd(DragEndDetails details) {
-    if (_initialWidth != null && _initialWidth != DbModelUtils.getTableColumnWidth(table, field, false)) {
+    if (_initialWidth != null && _initialWidth != DbModelUtils.getTableColumnWidth(table, field)) {
       providerContainer.read(clientOwnCommandsStateProvider).addCommand(
             DbCmdResizeColumn.values(
               tableId: table.id,
               fieldId: field.id,
-              width: DbModelUtils.getTableColumnWidth(table, field, false),
+              width: DbModelUtils.getTableColumnWidth(table, field),
               oldWidth: _initialWidth!,
             ),
           );

@@ -12,6 +12,7 @@ import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -28,6 +29,7 @@ import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/model/state/db_model_factory.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/enum_wrapper.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
@@ -80,13 +82,13 @@ class _ClassMetaClassPropertiesViewPropertiesState extends State<ClassMetaClassP
         final model = clientModel;
         final classTypes = DbModelUtils.allowedClassTypes.map((e) => EnumWrapper(e)).toList();
 
-        final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+        final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
           MetaValueCoordinates(classId: widget.data.id),
           ref.watch(clientFindStateProvider).state,
           ref.watch(clientNavigationServiceProvider).state,
         );
 
-        final parentInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+        final parentInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
           MetaValueCoordinates(classId: widget.data.id, parentClass: widget.data.parent ?? ''),
           ref.watch(clientFindStateProvider).state,
           ref.watch(clientNavigationServiceProvider).state,
@@ -102,7 +104,7 @@ class _ClassMetaClassPropertiesViewPropertiesState extends State<ClassMetaClassP
               value: widget.data.id,
               canBeEmpty: false,
               saveCallback: (v) => DbCmdEditMetaEntityId.values(entityId: widget.data.id, newValue: v),
-              inputFormatters: Config.filterId,
+              inputFormatters: UiConfig.filterId,
               inputDecoration: idInputDecoration,
               showFindIcon: ref.watch(clientViewModeStateProvider).state.actionsMode,
             ),

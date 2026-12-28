@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gceditor/consts/config.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/app_local_storage.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/log_state.dart';
@@ -38,7 +39,7 @@ class ScreenService {
       WidgetsFlutterBinding.ensureInitialized();
       await windowManager.ensureInitialized();
 
-      await windowManager.setMinimumSize(Config.minWidowSize);
+      await windowManager.setMinimumSize(UiConfig.minWidowSize);
 
       var savedWindowRect = AppLocalStorage.instance.windowRect;
       if (savedWindowRect != null && (savedWindowRect.width > 10000 || savedWindowRect.height > 10000)) {

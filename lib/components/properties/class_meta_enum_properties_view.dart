@@ -11,6 +11,7 @@ import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/enum_value.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_enum_value.dart';
@@ -24,6 +25,7 @@ import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -198,7 +200,7 @@ class _ClassMetaEnumPropertiesViewPropertiesState extends State<ClassMetaEnumPro
     return Consumer(
       builder: (context, ref, child) {
         final clientState = providerContainer.read(clientStateProvider).state.version;
-        final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+        final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
           MetaValueCoordinates(classId: widget.data.id),
           ref.watch(clientFindStateProvider).state,
           ref.watch(clientNavigationServiceProvider).state,
@@ -212,7 +214,7 @@ class _ClassMetaEnumPropertiesViewPropertiesState extends State<ClassMetaEnumPro
               value: widget.data.id,
               canBeEmpty: false,
               saveCallback: (v) => DbCmdEditMetaEntityId.values(entityId: widget.data.id, newValue: v),
-              inputFormatters: Config.filterId,
+              inputFormatters: UiConfig.filterId,
               inputDecoration: idInputDecoration,
               showFindIcon: ref.watch(clientViewModeStateProvider).state.actionsMode,
             ),

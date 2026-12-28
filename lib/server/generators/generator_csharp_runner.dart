@@ -12,7 +12,7 @@ import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_csharp.dart';
 import 'package:gceditor/utils/utils.dart';
 
-import 'generators_job.dart';
+import 'generators_common.dart';
 
 class GeneratorCsharpRunner extends BaseGeneratorRunner<GeneratorCsharp> with OutputFolderSaver, FilesComparer {
   static final _newLineRegExp = RegExp(r'[\r\n]+');

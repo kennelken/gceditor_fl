@@ -5,6 +5,7 @@ import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/state/client_state.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 
 import '../../../consts/loc.dart';
 import '../../../model/db_cmd/db_cmd_delete_class_interface.dart';
@@ -12,7 +13,6 @@ import '../../../model/db_cmd/db_cmd_edit_class_interface.dart';
 import '../../../model/model_root.dart';
 import '../../../model/state/client_find_state.dart';
 import '../../../model/state/client_view_mode_state.dart';
-import '../../../model/state/db_model_extensions.dart';
 import '../../../model/state/service/client_navigation_service.dart';
 import 'delete_button.dart';
 
@@ -32,7 +32,7 @@ class PropertyClassInterface extends ConsumerWidget {
   Widget build(BuildContext context, ref) {
     final subInterfaces = clientModel.cache.getSubInterfaces(entity);
 
-    final parentInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+    final parentInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
       MetaValueCoordinates(classId: entity.id, parentClass: interface?.id ?? ''),
       ref.watch(clientFindStateProvider).state,
       ref.watch(clientNavigationServiceProvider).state,

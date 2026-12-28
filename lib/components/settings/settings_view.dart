@@ -9,6 +9,7 @@ import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/app_local_storage.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_project_settings.dart';
 import 'package:gceditor/model/model_root.dart';
@@ -157,7 +158,7 @@ class SettingsViewState extends ConsumerState<SettingsView> {
                           child: TextField(
                             controller: saveDelayController,
                             decoration: kStyle.kInputTextStyleSettingsProperties,
-                            inputFormatters: Config.filterCellTypeFloat,
+                            inputFormatters: UiConfig.filterCellTypeFloat,
                             focusNode: saveDelayFocusNode,
                             textAlign: TextAlign.center,
                           ),
@@ -178,7 +179,7 @@ class SettingsViewState extends ConsumerState<SettingsView> {
                           child: TextField(
                             controller: tooltipDelayController,
                             decoration: kStyle.kInputTextStyleSettingsProperties,
-                            inputFormatters: Config.filterCellTypeFloat,
+                            inputFormatters: UiConfig.filterCellTypeFloat,
                             focusNode: tooltipDelayFocusNode,
                             textAlign: TextAlign.center,
                           ),
@@ -199,7 +200,7 @@ class SettingsViewState extends ConsumerState<SettingsView> {
                           child: TextField(
                             controller: timezoneController,
                             decoration: kStyle.kInputTextStyleSettingsProperties,
-                            inputFormatters: Config.filterTimeZone,
+                            inputFormatters: UiConfig.filterTimeZone,
                             focusNode: timezoneFocusNode,
                             textAlign: TextAlign.center,
                           ),

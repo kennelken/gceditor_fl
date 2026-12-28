@@ -9,7 +9,7 @@ import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/model/state/table_selection_state.dart';
@@ -29,7 +29,7 @@ class ClassFieldValueView extends ConsumerWidget {
 
   @override
   Widget build(context, ref) {
-    final idInputColor = DbModelUtils.getMetaFieldColor(
+    final idInputColor = DbModelUiUtils.getMetaFieldColor(
       MetaValueCoordinates(classId: entity.id, fieldId: data.id),
       ref.watch(clientFindStateProvider).state,
       ref.watch(clientNavigationServiceProvider).state,
@@ -40,7 +40,7 @@ class ClassFieldValueView extends ConsumerWidget {
     return Padding(
       padding: EdgeInsets.only(top: 2 * kScale, bottom: 4 * kScale, right: 3 * kScale),
       child: TooltipWrapper(
-        message: DbModelUtils.getColumnHeaderTooltip(clientModel, data),
+        message: DbModelUiUtils.getColumnHeaderTooltip(clientModel, data),
         child: SizedBox(
           height: 31 * kScale,
           child: Row(

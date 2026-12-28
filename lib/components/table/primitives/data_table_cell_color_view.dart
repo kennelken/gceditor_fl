@@ -8,7 +8,7 @@ import 'package:gceditor/consts/loc.dart';
 import 'package:gceditor/main.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_problems_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 
@@ -29,7 +29,7 @@ class DataTableCellColorView extends ConsumerWidget {
   Widget build(context, ref) {
     final initialColor = Color(value);
     return Container(
-      color: DbModelUtils.getDataCellColor(
+      color: DbModelUiUtils.getDataCellColor(
         coordinates,
         ref.watch(clientProblemsStateProvider).state,
         ref.watch(clientFindStateProvider).state,
