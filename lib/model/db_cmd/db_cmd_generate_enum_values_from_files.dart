@@ -4,8 +4,7 @@ import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/enum_value.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_result.dart';
-import 'package:gceditor/model/model_root.dart';
-import 'package:gceditor/model/state/app_state.dart';
+import 'package:gceditor/model/project_context.dart';
 import 'package:gceditor/utils/utils.dart';
 import 'package:json_annotation/json_annotation.dart';
 import 'package:path/path.dart' as path;
@@ -81,7 +80,7 @@ class DbCmdGenerateEnumValuesFromFiles extends BaseDbCmd {
   }
 
   static List<EnumValue> scan(DbModel dbModel, ClassMetaEntityEnum entity) {
-    final projectFile = providerContainer.read(appStateProvider).state.projectFile;
+    final projectFile = ProjectContext.projectFile;
     if (projectFile == null) return [];
     final projectDir = projectFile.parent;
     if (!projectDir.existsSync()) return [];

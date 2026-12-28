@@ -25,6 +25,7 @@ import 'package:gceditor/main.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/components/table/data_table/data_table_head_view.dart';
 import 'package:gceditor/components/table/data_table/data_table_ids_view.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -448,11 +449,11 @@ void main() {
     expect(inlineItems[0].values, [42, 'default_name']);
   });
 
-  test('DbModelUtils.selectAll selects entire text', () {
+  test('DbModelUiUtils.selectAll selects entire text', () {
     final controller = TextEditingController(text: 'hello world');
     expect(controller.selection, const TextSelection.collapsed(offset: -1));
 
-    DbModelUtils.selectAll(controller);
+    DbModelUiUtils.selectAll(controller);
     expect(controller.selection, const TextSelection(baseOffset: 0, extentOffset: 11));
   });
 

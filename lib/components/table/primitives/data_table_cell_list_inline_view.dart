@@ -9,6 +9,7 @@ import 'package:gceditor/model/db_cmd/base_db_cmd.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
 
@@ -83,7 +84,7 @@ class _DataTableCellListInlineViewState extends State<DataTableCellListInlineVie
   }
 
   void _handleClientStateChanged() {
-    final value = DbModelUtils.getValueByCoordinates(clientModel, widget.coordinates);
+    final value = DbModelUiUtils.getValueByCoordinates(clientModel, widget.coordinates);
     if (value == null) //
       return;
     final lastCommand = lastClientCommand;
@@ -113,7 +114,7 @@ class _DataTableCellListInlineViewState extends State<DataTableCellListInlineVie
               Expanded(
                 flex: (columnFlexes[i] * Config.flexRatioMultiplier).toInt(),
                 child: TooltipWrapper(
-                  message: DbModelUtils.getColumnHeaderTooltip(clientModel, columns[i]),
+                  message: DbModelUiUtils.getColumnHeaderTooltip(clientModel, columns[i]),
                   child: Text(
                     columns[i].id,
                     style: kStyle.kTextExtraSmall,

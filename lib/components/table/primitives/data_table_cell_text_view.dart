@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gceditor/components/table/primitives/data_table_cell_view.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/model_root.dart';
@@ -11,6 +12,7 @@ import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_problems_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/log_state.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 
@@ -66,49 +68,49 @@ class _DataTableCellTextViewState extends State<DataTableCellTextView> {
     switch (widget.fieldType.type) {
       case ClassFieldType.int:
       case ClassFieldType.long:
-        formatter = Config.filterCellTypeInt;
+        formatter = UiConfig.filterCellTypeInt;
         break;
 
       case ClassFieldType.float:
       case ClassFieldType.double:
-        formatter = Config.filterCellTypeFloat;
+        formatter = UiConfig.filterCellTypeFloat;
         break;
 
       case ClassFieldType.string:
       case ClassFieldType.text:
-        formatter = Config.filterCellTypeText;
+        formatter = UiConfig.filterCellTypeText;
         break;
 
       case ClassFieldType.date:
-        formatter = Config.filterCellTypeDate;
+        formatter = UiConfig.filterCellTypeDate;
         break;
       case ClassFieldType.duration:
-        formatter = Config.filterCellTypeDuration;
+        formatter = UiConfig.filterCellTypeDuration;
         break;
 
       case ClassFieldType.vector2:
-        formatter = Config.filterCellTypeVector2;
+        formatter = UiConfig.filterCellTypeVector2;
         break;
       case ClassFieldType.vector2Int:
-        formatter = Config.filterCellTypeVector2Int;
+        formatter = UiConfig.filterCellTypeVector2Int;
         break;
       case ClassFieldType.vector3:
-        formatter = Config.filterCellTypeVector3;
+        formatter = UiConfig.filterCellTypeVector3;
         break;
       case ClassFieldType.vector3Int:
-        formatter = Config.filterCellTypeVector3Int;
+        formatter = UiConfig.filterCellTypeVector3Int;
         break;
       case ClassFieldType.vector4:
-        formatter = Config.filterCellTypeVector4;
+        formatter = UiConfig.filterCellTypeVector4;
         break;
       case ClassFieldType.vector4Int:
-        formatter = Config.filterCellTypeVector4Int;
+        formatter = UiConfig.filterCellTypeVector4Int;
         break;
       case ClassFieldType.rectangle:
-        formatter = Config.filterCellTypeRectangle;
+        formatter = UiConfig.filterCellTypeRectangle;
         break;
       case ClassFieldType.rectangleInt:
-        formatter = Config.filterCellTypeRectangleInt;
+        formatter = UiConfig.filterCellTypeRectangleInt;
         break;
 
       case ClassFieldType.undefined:
@@ -128,7 +130,7 @@ class _DataTableCellTextViewState extends State<DataTableCellTextView> {
         child: TextField(
           controller: _textController,
           focusNode: _focusNode,
-          decoration: DbModelUtils.getDataCellInputDecoration(
+          decoration: DbModelUiUtils.getDataCellInputDecoration(
             widget.coordinates,
             ref.watch(clientProblemsStateProvider).state,
             ref.watch(clientFindStateProvider).state,
@@ -145,7 +147,7 @@ class _DataTableCellTextViewState extends State<DataTableCellTextView> {
     if (_focusNode.hasFocus) {
       if (!_hadFocus) {
         _hadFocus = true;
-        DbModelUtils.selectAll(_textController);
+        DbModelUiUtils.selectAll(_textController);
       }
       return;
     }

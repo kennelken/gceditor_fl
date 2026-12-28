@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:meta/meta.dart';
 
 import '../db/class_meta_entity.dart';
 import '../db/db_model.dart';

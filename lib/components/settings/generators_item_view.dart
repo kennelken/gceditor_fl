@@ -5,6 +5,7 @@ import 'package:gceditor/components/tooltip_wrapper.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_csharp.dart';
 import 'package:gceditor/model/db/generator_gdscript.dart';
@@ -331,7 +332,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _indentationController,
                 focusNode: _indentationFocusNode,
-                inputFormatters: Config.filterIndentationForJson,
+                inputFormatters: UiConfig.filterIndentationForJson,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.indentationLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -354,7 +355,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _namespaceController,
                 focusNode: _namespaceFocusNode,
-                inputFormatters: Config.filterNamespace,
+                inputFormatters: UiConfig.filterNamespace,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.namespaceLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -372,7 +373,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _prefixController,
                 focusNode: _prefixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.prefixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -390,7 +391,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _prefixInterfaceController,
                 focusNode: _prefixInterfaceFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.prefixInterfaceLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -408,7 +409,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _postfixController,
                 focusNode: _postfixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.postfixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -430,7 +431,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _prefixController,
                 focusNode: _prefixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.prefixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -448,7 +449,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _postfixController,
                 focusNode: _postfixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.postfixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -471,7 +472,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _prefixController,
                 focusNode: _prefixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.prefixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(
@@ -489,7 +490,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: TextField(
                 controller: _postfixController,
                 focusNode: _postfixFocusNode,
-                inputFormatters: Config.filterId,
+                inputFormatters: UiConfig.filterId,
                 decoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
                   hintText: Loc.get.postfixLabel,
                   hintStyle: kStyle.kTextUltraSmall.copyWith(

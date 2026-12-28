@@ -9,7 +9,7 @@ import 'package:gceditor/model/db_cmd/base_db_cmd.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/style_state.dart';
 
 import '../../../consts/loc.dart';
@@ -56,8 +56,8 @@ class _PropertyStringViewState extends State<PropertyStringView> {
 
     _textFocus.addListener(() {
       if (_textFocus.hasFocus) {
-        DbModelUtils.selectAllIfDefault(_textController, widget.defaultValue);
-        DbModelUtils.selectAllIfDefaultId(_textController);
+        DbModelUiUtils.selectAllIfDefault(_textController, widget.defaultValue);
+        DbModelUiUtils.selectAllIfDefaultId(_textController);
         return;
       }
 

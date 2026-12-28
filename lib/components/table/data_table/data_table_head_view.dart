@@ -6,7 +6,7 @@ import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/style_state.dart';
 
 class DataTableHeadView extends StatelessWidget {
@@ -23,7 +23,7 @@ class DataTableHeadView extends StatelessWidget {
   Widget build(BuildContext context) {
     final classEntity = clientModel.cache.getClass<ClassMetaEntity>(table.classId);
     final columns = clientModel.cache.getAllFields(classEntity!);
-    final width = DbModelUtils.getTableWidth(clientModel, table, false);
+    final width = DbModelUiUtils.getTableWidth(clientModel, table, false);
 
     return SizedBox(
       height: kStyle.kDataTableRowHeight,

@@ -4,8 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
+import 'package:gceditor/model/log_level.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/utils/scheduler.dart';
+
+export 'package:gceditor/model/log_level.dart' show LogLevel;
 
 final logStateProvider = ChangeNotifierProvider((_) => LogStateNotifier(LogState())..setLoggingLevel(Config.loggingLevel));
 
@@ -55,15 +58,6 @@ class LogEntry {
   LogEntry(this.level, this.message) {
     time = DateTime.now();
   }
-}
-
-enum LogLevel {
-  debug,
-  log,
-  warning,
-  error,
-  assertion,
-  critical,
 }
 
 Color getColorByLogLevel(LogLevel logLevel) {

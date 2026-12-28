@@ -2,8 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:gceditor/main.dart';
 import 'package:gceditor/model/state/style_state.dart';
-import 'package:gceditor/utils/utils.dart';
-import 'package:intl/intl.dart';
+import 'package:gceditor/utils/ui_utils.dart';
+
+export 'package:gceditor/consts/formats.dart';
 
 // Modify double tap settings in flutter directly because there is still no better way of doing that
 // import 'package:flutter/gestures.dart' show kDoubleTapTimeout
@@ -15,7 +16,7 @@ import 'package:intl/intl.dart';
 double get kScale => kStyle.globalScale;
 // find numbers without scale \b[0-9]+[\.0-9]*\b(?! \* kScale)
 
-final MaterialColor kColorPrimary = Utils.createMaterialColor(const Color(0xff282c34));
+final MaterialColor kColorPrimary = UiUtils.createMaterialColor(const Color(0xff282c34));
 const Color kColorPrimaryDarkest = Color(0xFF121418);
 const Color kColorPrimaryDarker2 = Color(0xFF1D2025);
 const Color kColorPrimaryDarker = Color(0xff21252b);
@@ -107,9 +108,6 @@ final ButtonStyle kButtonTransparent = ButtonStyle(
 
 const Radius kCardRadius = Radius.circular(5.0);
 const BorderRadius kCardBorder = BorderRadius.all(kCardRadius);
-
-final kTimeFormat = DateFormat('HH:mm:ss');
-final kDateTimeFormat = DateFormat('yyyy.MM.dd HH:mm:ss');
 
 ScrollBehavior? _kScrollDraggable;
 ScrollBehavior get kScrollDraggable {

@@ -3,12 +3,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:darq/darq.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:gceditor/components/table/primitives/data_table_cell_view.dart';
 import 'package:gceditor/consts/config.dart';
-import 'package:gceditor/consts/consts.dart';
-import 'package:gceditor/consts/loc.dart';
 import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
@@ -22,18 +17,13 @@ import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_result.dart';
 import 'package:gceditor/model/db_network/data_table_column.dart';
 import 'package:gceditor/model/db_network/data_table_column_inline_values.dart';
-import 'package:gceditor/model/model_root.dart';
-import 'package:gceditor/model/state/client_find_state.dart';
-import 'package:gceditor/model/state/client_problems_state.dart';
-import 'package:gceditor/model/state/log_state.dart';
-import 'package:gceditor/model/state/style_state.dart';
+import 'package:gceditor/model/log_level.dart';
 import 'package:gceditor/utils/utils.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../db/data_table_cell_list_inline_item.dart';
 import 'custom_data_classes.dart';
-import 'service/client_navigation_service.dart';
 
 final dateFormatter = DateFormat('yyyy.MM.dd HH:mm');
 
@@ -119,7 +109,7 @@ class DbModelUtils {
         second == null ? 0 : int.parse(second),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -148,7 +138,7 @@ class DbModelUtils {
         milliseconds: milliSeconds == null ? 0 : int.parse(milliSeconds),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -171,7 +161,7 @@ class DbModelUtils {
         y == null ? 0 : double.parse(y),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -194,7 +184,7 @@ class DbModelUtils {
         y == null ? 0 : int.parse(y),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -219,7 +209,7 @@ class DbModelUtils {
         z == null ? 0 : double.parse(z),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -244,7 +234,7 @@ class DbModelUtils {
         z == null ? 0 : int.parse(z),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -271,7 +261,7 @@ class DbModelUtils {
         w == null ? 0 : double.parse(w),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -298,7 +288,7 @@ class DbModelUtils {
         w == null ? 0 : int.parse(w),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -325,7 +315,7 @@ class DbModelUtils {
         h == null ? 0 : double.parse(h),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -352,7 +342,7 @@ class DbModelUtils {
         h == null ? 0 : int.parse(h),
       );
     } catch (e, callstack) {
-      providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+      AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
       return null;
     }
 
@@ -402,7 +392,7 @@ class DbModelUtils {
       case ClassFieldType.color:
         var result = value is int || value is double ? value : int.tryParse(value);
         result ??= double.tryParse(value)?.toInt();
-        return result == null || result > Config.colorMinValue || result > Config.colorMaxValue ? null : DataTableCellValue.simple(result);
+        return result == null || result < Config.colorMinValue || result > Config.colorMaxValue ? null : DataTableCellValue.simple(result);
 
       case ClassFieldType.float:
       case ClassFieldType.double:
@@ -465,7 +455,7 @@ class DbModelUtils {
           return resultList;
         } catch (e, callstack) {
           if (!silent) //
-            providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+            AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
           return null;
         }
 
@@ -488,7 +478,7 @@ class DbModelUtils {
           return resultList;
         } catch (e, callstack) {
           if (!silent) //
-            providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+            AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
           return null;
         }
 
@@ -513,7 +503,7 @@ class DbModelUtils {
           return resultList;
         } catch (e, callstack) {
           if (!silent) //
-            providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.warning, 'Error: $e\nclasstack: $callstack'));
+            AppLog.add(LogLevel.warning, 'Error: $e\nclasstack: $callstack');
           return null;
         }
     }
@@ -529,22 +519,6 @@ class DbModelUtils {
 
   static bool isDefaultId(String value) {
     return Config.defaultIdFormat.hasMatch(value);
-  }
-
-  static void selectAll(TextEditingController controller) {
-    controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
-  }
-
-  static void selectAllIfDefaultId(TextEditingController controller) {
-    if (isDefaultId(controller.text)) {
-      selectAll(controller);
-    }
-  }
-
-  static void selectAllIfDefault(TextEditingController controller, String? defaultValue) {
-    if (controller.text == defaultValue) {
-      selectAll(controller);
-    }
   }
 
   static List<DataTableRow> copyValues(
@@ -733,23 +707,11 @@ class DbModelUtils {
     }
   }
 
-  static double getTableRowsHeight(
-    DbModel model, {
-    ClassMetaEntity? classEntity,
-    required TableMetaEntity table,
-  }) {
-    final thisClass = model.cache.getClass(table.classId) as ClassMetaEntity?;
-    return (model.cache.hasBigCells(thisClass) ? kStyle.kDataTableRowListHeight : kStyle.kDataTableRowHeight) * (table.rowHeightMultiplier ?? 1.0);
-  }
-
-  static double getTableIdsColumnWidth(TableMetaEntity table, [bool applyScale = true]) {
-    final scale = applyScale ? kScale : 1.0;
+  static double getTableIdsColumnWidth(TableMetaEntity table, {double scale = 1.0}) {
     return (table.idsColumnWidth <= 0 ? 200 : table.idsColumnWidth.clamp(Config.minColumnWidth, 1000)) * scale;
   }
 
-  static double getTableColumnWidth(TableMetaEntity table, ClassMetaFieldDescription field, [bool applyScale = true]) {
-    final scale = applyScale ? kScale : 1.0;
-
+  static double getTableColumnWidth(TableMetaEntity table, ClassMetaFieldDescription field, {double scale = 1.0}) {
     if (table.columWidth.containsKey(field.id)) //
       return max(Config.minColumnWidth, table.columWidth[field.id]!) * scale;
 
@@ -858,24 +820,6 @@ class DbModelUtils {
     }
 
     table.columnInnerCellFlex[field.id] = result;
-    return result;
-  }
-
-  static double getTableWidth(DbModel model, TableMetaEntity table, bool withIds, {String? upToFieldId}) {
-    final classEntity = model.cache.getClass<ClassMetaEntity>(table.classId);
-    if (classEntity == null) //
-      return 0;
-
-    var result = 0.0;
-    for (final field in model.cache.getAllFields(classEntity)) {
-      if (field.id == upToFieldId) //
-        break;
-      result += getTableColumnWidth(table, field);
-    }
-
-    if (withIds) //
-      result += getTableIdsColumnWidth(table);
-
     return result;
   }
 
@@ -1291,7 +1235,7 @@ class DbModelUtils {
 
   static bool valuesAreEqual(DataTableCellValue a, DataTableCellValue b) {
     if (a.simpleValue != b.simpleValue) return false;
-    if (!listEquals(a.listCellValues, b.listCellValues)) return false;
+    if (!const ListEquality<dynamic>().equals(a.listCellValues, b.listCellValues)) return false;
     final aDictionaryValues = a.dictionaryCellValues();
     final bDictionaryValues = b.dictionaryCellValues();
     if ((aDictionaryValues == null) != (bDictionaryValues == null)) //
@@ -1434,7 +1378,7 @@ class DbModelUtils {
     if (width != null) {
       result = width;
     } else if (deltaWidth != null) {
-      result = getTableColumnWidth(table, field, false) + deltaWidth;
+      result = getTableColumnWidth(table, field) + deltaWidth;
     } else {
       throw Exception('At least on of the following should be specified: "width", "deltaWidth"');
     }
@@ -1449,7 +1393,7 @@ class DbModelUtils {
     if (width != null) {
       result = width;
     } else if (deltaWidth != null) {
-      result = getTableIdsColumnWidth(table, false) + deltaWidth;
+      result = getTableIdsColumnWidth(table) + deltaWidth;
     } else {
       throw Exception('At least on of the following should be specified: "width", "deltaWidth"');
     }
@@ -1503,85 +1447,6 @@ class DbModelUtils {
 
     final newDate = simpleValueToText(date.add(Duration(minutes: (timezone * 60).toInt())))!;
     return newDate;
-  }
-
-  static DataTableCellValue? getValueByCoordinates(DbModel model, DataTableValueCoordinates coordinates) {
-    final allFields = model.cache.getAllFieldsByClassId(coordinates.table.classId)!;
-    final fieldIndex = allFields.indexOf(coordinates.field!);
-    final rows = coordinates.table.rows;
-    final row = rows.length > coordinates.rowIndex ? rows[coordinates.rowIndex] : null;
-    if (fieldIndex <= -1 || row == null) //
-      return null;
-
-    final value = coordinates.table.rows[coordinates.rowIndex].values[allFields.indexOf(coordinates.field!)];
-    return value;
-  }
-
-  static Color getDataCellColor(
-    DataTableValueCoordinates coordinates,
-    ClientProblemsState clientProblems,
-    ClientFindState findState,
-    ClientNavigationService navigationService,
-  ) {
-    final problem = clientProblems.problems.firstWhereOrNull((e) => coordinates.fitsProblem(e));
-    final findResult = !findState.visible ? null : findState.getResults()?.firstWhereOrNull((e) => coordinates.fitsFindResult(e.tableItem));
-    final isSelected = (navigationService.longLastingNavigationData?.fitsFindResult(findResult) ?? false) ||
-        (navigationService.longLastingNavigationData?.fitsProblem(problem) ?? false);
-
-    return (findResult?.color() ?? problem?.color)?.withAlpha(isSelected ? kFindResultBackgroundAlphaSelected : kFindResultBackgroundAlpha) ??
-        kColorTransparent;
-  }
-
-  static InputDecoration getDataCellInputDecoration(
-    DataTableValueCoordinates coordinates,
-    ClientProblemsState clientProblems,
-    ClientFindState findState,
-    ClientNavigationService navigationService,
-  ) {
-    final problem = clientProblems.problems.firstWhereOrNull((e) => coordinates.fitsProblem(e));
-    final findResult = !findState.visible ? null : findState.getResults()?.firstWhereOrNull((e) => coordinates.fitsFindResult(e.tableItem));
-    final isSelected = (navigationService.longLastingNavigationData?.fitsFindResult(findResult) ?? false) ||
-        (navigationService.longLastingNavigationData?.fitsProblem(problem) ?? false);
-
-    return findResult?.inputDecoration(isSelected) ?? problem?.inputDecoration(isSelected) ?? kStyle.kInputTextStylePropertiesTransparent;
-  }
-
-  static InputDecoration getMetaFieldInputDecoration(
-    MetaValueCoordinates coordinates,
-    ClientFindState findState,
-    ClientNavigationService navigationService, {
-    InputDecoration? defaultInputDecoration,
-    FindResultFieldDefinitionValueType? fieldValueType,
-  }) {
-    final findResult = !findState.visible ? null : findState.getResults()?.firstWhereOrNull((e) => coordinates.fitsFindResult(e.metaItem));
-    final isSelected = coordinates.fitsFindResult(navigationService.longLastingFindResult?.metaItem);
-
-    return findResult?.inputDecoration(isSelected) ?? defaultInputDecoration ?? kStyle.kInputTextStyleProperties;
-  }
-
-  static Color getMetaFieldColor(
-    MetaValueCoordinates coordinates,
-    ClientFindState findState,
-    ClientNavigationService navigationService,
-    Color color,
-  ) {
-    final findResult = !findState.visible ? null : findState.getResults()?.firstWhereOrNull((e) => coordinates.fitsFindResult(e.metaItem));
-    final isSelected = coordinates.fitsFindResult(navigationService.longLastingFindResult?.metaItem);
-
-    return findResult?.color().withAlpha(isSelected ? kFindResultBackgroundAlphaSelected : kFindResultBackgroundAlpha) ?? color;
-  }
-
-  static BoxDecoration getDataTableIdBoxDecoration(
-    DataTableValueCoordinates? coordinates,
-    ClientFindState findState,
-    ClientNavigationService navigationService,
-  ) {
-    if (coordinates == null) //
-      return kStyle.kDataTableEmptyIdBoxDecoration;
-    final findResult = !findState.visible ? null : findState.getResults()?.firstWhereOrNull((e) => coordinates.fitsFindResult(e.tableItem));
-    final isSelected = navigationService.longLastingNavigationData?.fitsFindResult(findResult) ?? false;
-
-    return findResult?.boxDecoration(isSelected) ?? (kStyle.kDataTableIdBoxDecoration);
   }
 
   static DataTableRow buildNewRow({
@@ -1725,85 +1590,6 @@ class DbModelUtils {
       default:
         return null;
     }
-  }
-
-  static String getClassChainString(DbModel model, String? classId) {
-    if (classId == null || classId.isEmpty) return 'undefined';
-    final targetClass = model.cache.getClass<ClassMetaEntity>(classId);
-    if (targetClass == null) return classId;
-    final parentClasses = model.cache.getParentClasses(targetClass);
-    if (parentClasses.isEmpty) return classId;
-    return '${parentClasses.map((p) => p.id).join(' > ')} > $classId';
-  }
-
-  static String formatDataInfo(DbModel model, ClassFieldDescriptionDataInfo info) {
-    if (info.type == ClassFieldType.reference) {
-      return Loc.get.tooltipTypeReferenceTo(getClassChainString(model, info.classId));
-    }
-    return info.type.name;
-  }
-
-  static String formatFieldTypeString(DbModel model, ClassMetaFieldDescription field) {
-    final type = field.typeInfo.type;
-    if (type == ClassFieldType.reference) {
-      return Loc.get.tooltipTypeReferenceTo(getClassChainString(model, field.typeInfo.classId));
-    } else if (type == ClassFieldType.list) {
-      final elemStr = field.valueTypeInfo != null ? formatDataInfo(model, field.valueTypeInfo!) : 'undefined';
-      return Loc.get.tooltipTypeListOf(elemStr);
-    } else if (type == ClassFieldType.set) {
-      final elemStr = field.valueTypeInfo != null ? formatDataInfo(model, field.valueTypeInfo!) : 'undefined';
-      return Loc.get.tooltipTypeSetOf(elemStr);
-    } else if (type == ClassFieldType.dictionary) {
-      final keyStr = field.keyTypeInfo != null ? formatDataInfo(model, field.keyTypeInfo!) : 'undefined';
-      final valueStr = field.valueTypeInfo != null ? formatDataInfo(model, field.valueTypeInfo!) : 'undefined';
-      return Loc.get.tooltipTypeDictionaryOf(keyStr, valueStr);
-    } else if (type == ClassFieldType.listInline) {
-      final inlineClassName = field.valueTypeInfo?.classId ?? 'undefined';
-      final inlineClassChain = getClassChainString(model, inlineClassName);
-      final buffer = StringBuffer(Loc.get.tooltipTypeListInlineOf(inlineClassChain));
-      final inlineColumns = field.valueTypeInfo != null && field.valueTypeInfo!.classId != null
-          ? model.cache.getAllFieldsByClassId(field.valueTypeInfo!.classId!)
-          : null;
-      if (inlineColumns != null && inlineColumns.isNotEmpty) {
-        buffer.writeln();
-        buffer.write('${Loc.get.tooltipColumnsLabel}:');
-        for (var col in inlineColumns) {
-          final colTypeStr = formatFieldTypeString(model, col);
-          buffer.writeln();
-          buffer.write('  • ${col.id}: $colTypeStr');
-        }
-      }
-      return buffer.toString();
-    } else {
-      return type.name;
-    }
-  }
-
-  static String getColumnHeaderTooltip(
-    DbModel model,
-    ClassMetaFieldDescription field, {
-    String? customTitle,
-    ClassFieldDescriptionDataInfo? customTypeInfo,
-  }) {
-    final buffer = StringBuffer();
-    buffer.write('${Loc.get.tooltipColumnLabel}: ${customTitle ?? field.id}');
-    final ownerClass = model.cache.getFieldOwner(field);
-    if (ownerClass != null) {
-      buffer.writeln();
-      buffer.write('${Loc.get.tooltipDefinedInLabel}: ${ownerClass.id}');
-    }
-    buffer.writeln();
-    if (customTypeInfo != null) {
-      buffer.write('${Loc.get.tooltipTypeLabel}: ${formatDataInfo(model, customTypeInfo)}');
-    } else {
-      buffer.write('${Loc.get.tooltipTypeLabel}: ${formatFieldTypeString(model, field)}');
-    }
-    if (field.description.isNotEmpty) {
-      buffer.writeln();
-      buffer.writeln();
-      buffer.write('${Loc.get.tooltipDescriptionLabel}: ${field.description}');
-    }
-    return buffer.toString();
   }
 
   static List<(ClassMetaEntity classMeta, ClassMetaFieldDescription field)> getFieldsUsingInlineClass(DbModel dbModel, ClassMetaEntity classEntity) {
@@ -1968,31 +1754,5 @@ class DbModelUtils {
       }
     }
     return rowData;
-  }
-}
-
-class MetaValueCoordinates {
-  String? classId;
-  String? tableId;
-  String? enumId;
-  String? fieldId;
-  String? parentClass;
-  FindResultFieldDefinitionValueType? fieldValueType;
-
-  MetaValueCoordinates({
-    this.classId,
-    this.tableId,
-    this.enumId,
-    this.fieldId,
-    this.parentClass,
-    this.fieldValueType,
-  });
-
-  bool fitsFindResult(FindResultItemMetaItem? item) {
-    if (item == null || //
-        parentClass != item.parentClass ||
-        fieldValueType != item.fieldValueType) return false;
-    return (classId != null && classId == item.classId) && fieldId == item.fieldId && enumId == item.enumId || //
-        (tableId != null && tableId == item.tableId);
   }
 }

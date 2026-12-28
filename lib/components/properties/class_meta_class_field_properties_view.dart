@@ -12,6 +12,7 @@ import 'package:gceditor/components/properties/primitives/text_button_transparen
 import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
+import 'package:gceditor/consts/ui_config.dart';
 import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -22,6 +23,7 @@ import 'package:gceditor/model/state/client_find_state.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/enum_wrapper.dart';
 import 'package:gceditor/model/state/service/client_navigation_service.dart';
 import 'package:gceditor/model/state/style_state.dart';
@@ -78,7 +80,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
       builder: (context, ref, child) {
         final classEntity = clientModel.cache.getFieldOwner(widget.data);
 
-        final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+        final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
           MetaValueCoordinates(classId: classEntity!.id, fieldId: widget.data.id),
           ref.watch(clientFindStateProvider).state,
           ref.watch(clientNavigationServiceProvider).state,
@@ -103,7 +105,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
             value: widget.data.id,
             canBeEmpty: false,
             saveCallback: (v) => DbCmdEditClassField.values(entityId: entity.id, fieldId: widget.data.id, newId: v),
-            inputFormatters: Config.filterId,
+            inputFormatters: UiConfig.filterId,
             inputDecoration: idInputDecoration,
             showFindIcon: ref.watch(clientViewModeStateProvider).state.actionsMode,
           ),
@@ -176,7 +178,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
                         _getHorizontalDivider(),
                         Expanded(
                           child: Builder(builder: (context) {
-                            final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+                            final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
                               MetaValueCoordinates(
                                 classId: classEntity.id,
                                 fieldId: widget.data.id,
@@ -211,7 +213,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
                           _getHorizontalDivider(),
                           Expanded(
                             child: Builder(builder: (context) {
-                              final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+                              final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
                                 MetaValueCoordinates(
                                   classId: classEntity.id,
                                   fieldId: widget.data.id,
@@ -247,7 +249,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
                           _getHorizontalDivider(),
                           Expanded(
                             child: Builder(builder: (context) {
-                              final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+                              final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
                                 MetaValueCoordinates(
                                   classId: classEntity.id,
                                   fieldId: widget.data.id,
@@ -280,7 +282,7 @@ class _ClassMetaClassFieldPropertiesViewPropertiesState extends State<ClassMetaC
                         _getHorizontalDivider(),
                         Expanded(
                           child: Builder(builder: (context) {
-                            final idInputDecoration = DbModelUtils.getMetaFieldInputDecoration(
+                            final idInputDecoration = DbModelUiUtils.getMetaFieldInputDecoration(
                               MetaValueCoordinates(
                                 classId: classEntity.id,
                                 fieldId: widget.data.id,

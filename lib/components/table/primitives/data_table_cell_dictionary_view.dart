@@ -14,6 +14,7 @@ import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_state.dart';
 import 'package:gceditor/model/state/client_view_mode_state.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
+import 'package:gceditor/model/state/db_model_ui_utils.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
 
@@ -85,7 +86,7 @@ class _DataTableCellDictionaryViewState extends State<DataTableCellDictionaryVie
   }
 
   void _handleClientStateChanged() {
-    final value = DbModelUtils.getValueByCoordinates(clientModel, widget.coordinates);
+    final value = DbModelUiUtils.getValueByCoordinates(clientModel, widget.coordinates);
     if (value == null) //
       return;
     final lastCommand = lastClientCommand;
@@ -122,7 +123,7 @@ class _DataTableCellDictionaryViewState extends State<DataTableCellDictionaryVie
                             flex: (innerCellsFlex[0] * Config.flexRatioMultiplier).toInt(),
                             child: TooltipWrapper(
                               message: widget.coordinates.field != null
-                                  ? DbModelUtils.getColumnHeaderTooltip(
+                                  ? DbModelUiUtils.getColumnHeaderTooltip(
                                       clientModel,
                                       widget.coordinates.field!,
                                       customTitle: Loc.get.tooltipHeaderKeys,
@@ -143,7 +144,7 @@ class _DataTableCellDictionaryViewState extends State<DataTableCellDictionaryVie
                             flex: (innerCellsFlex[1] * Config.flexRatioMultiplier).toInt(),
                             child: TooltipWrapper(
                               message: widget.coordinates.field != null
-                                  ? DbModelUtils.getColumnHeaderTooltip(
+                                  ? DbModelUiUtils.getColumnHeaderTooltip(
                                       clientModel,
                                       widget.coordinates.field!,
                                       customTitle: Loc.get.tooltipHeaderValues,
