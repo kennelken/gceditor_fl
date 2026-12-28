@@ -329,7 +329,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
   void _registerDataTools() {
     _edit(
       'create_table',
-      'Creates a table for the rows of a class, optionally with rows.',
+      'Creates a table for the rows of a class, optionally with rows. Row ids must be unique across ALL tables, use a prefix per table, e.g. Weapon_Sword.',
       {
         'id': S.string('Table id'),
         'class_id': S.string('Class of the rows, not an interface'),
@@ -357,7 +357,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
 
     _edit(
       'add_rows',
-      'Adds rows to a table.',
+      'Adds rows to a table. Row ids must be unique across ALL tables, use a prefix per table, e.g. Weapon_Sword.',
       {
         'table_id': S.string('Table id'),
         'rows': S.list(S.row, 'Rows to add', min: 1),
@@ -378,7 +378,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
         'rows': S.list(
           S.object({
             'id': S.string('Current row id'),
-            'new_id': S.string('New row id'),
+            'new_id': S.string('New row id, unique across ALL tables'),
             'values': S.map('New cell values by field id'),
             'index': S.integer('New position in the table', min: 0),
           }, required: [

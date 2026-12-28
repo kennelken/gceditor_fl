@@ -4,6 +4,7 @@ const mcpInstructions = '''
 gceditor manages typed config data (game balance, content, app settings) stored in a single project json file and generates json + C#/Java/GDScript/Rust code from it.
 Call get_guide first if you are not familiar with gceditor. Use get_project to inspect an existing project or create_project to start a new one.
 Typical flow: create_enum / create_class -> create_table / add_rows -> validate_project -> update_settings (generators) -> run_generators.
+IMPORTANT, plan row ids before adding data: a row id must be unique across ALL tables of the project, not only within its table. Prefix row ids with the entity name from the very beginning: Weapon_Sword, Enemy_Goblin, Level_1 (not Sword, Goblin, 1).
 Never edit the project file by hand: cells are stored by column position, so manual edits easily corrupt the data.''';
 
 final Map<String, String> mcpGuideTopics = {
@@ -23,7 +24,12 @@ A project is one json file. It contains:
 Rules:
 - Ids match `^[a-zA-Z_][a-zA-Z_0-9]+\$` (at least 2 characters).
 - Classes, enums, tables and groups share one id namespace. E.g. a class `Item` and a table `Items`, but not both `Item`.
-- Row ids are unique across ALL tables, not only within a table.
+- **Row ids are unique across ALL tables**, not only within a table, because references are resolved by the row id alone.
+  Two tables can not both have a row `Fire`. Prefix the ids with the entity name: `Element_Fire`, `Spell_Fire`.
+  Do it for every table from the start, even if there are no conflicts yet. When importing existing data, convert the ids and the references to them the same way.
+  If the original id is needed at runtime, store it in a separate string field, e.g. `key`.
+- Row ids can not be plain numbers: use `Level_1` instead of `1`.
+- Enum value ids only have to be unique within their enum and do not conflict with row ids.
 - Field ids are unique within a class including its parents and interfaces.
 - A `reference<Class>` cell holds the id of a row from any table of that class or of its subclasses. An empty string means null.
 - A `reference<Enum>` cell holds an enum value id and can not be empty.''',
@@ -56,9 +62,10 @@ Collections can not be nested. Use listInline or a separate table instead.
 # Building a project
 1. create_project.
 2. create_enum for the closed sets of values, create_class for the entities. A referenced class must exist before the field that references it. For mutual references create both classes first, then use add_fields.
-3. create_table for every class that holds data. Fill the referenced tables first.
-4. Check `problems` in every response. References to rows that are not created yet are reported there, they disappear once the rows are added.
-5. update_settings to configure output_path and generators, then run_generators.
+3. Choose a row id prefix for every table (`Weapon_`, `Enemy_`, ...), because row ids are unique across all tables.
+4. create_table for every class that holds data. Fill the referenced tables first.
+5. Check `problems` in every response. References to rows that are not created yet are reported there, they disappear once the rows are added.
+6. update_settings to configure output_path and generators, then run_generators.
 
 # Modifying a project
 - get_project shows the structure, get_classes the schema, get_rows the data, search finds ids and usages.

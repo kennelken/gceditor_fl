@@ -357,6 +357,20 @@ void main() {
     for (final (tool, args, message) in cases) //
       expect(await callFailing(tool, args), contains(message), reason: tool);
 
+    // all the conflicts are reported at once together with a suggestion
+    final conflicts = await callFailing('add_rows', rows([{'id': 'Sword'}, {'id': 'Bow'}, {'id': 'Fresh'}, {'id': 'Fresh'}, {'id': '1'}]));
+    expect(
+      conflicts,
+      allOf([
+        startsWith('4 row id(s)'),
+        contains('"Sword" already exists in table "Weapons"'),
+        contains('"Bow" already exists in table "Weapons"'),
+        contains('"Fresh" is repeated'),
+        contains('"1" is invalid'),
+        contains('"Item_Sword"'),
+      ]),
+    );
+
     // a parent of another class can not be deleted even if nothing else uses it
     await call('create_class', {'id': 'Base'});
     await call('create_class', {'id': 'Derived', 'parent': 'Base'});

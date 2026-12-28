@@ -42,7 +42,7 @@ abstract class S {
   ]);
 
   static final row = object({
-    'id': string('Row id, unique across all tables. Random if omitted'),
+    'id': string('Row id. Must be unique across ALL tables of the project, so prefix it with the entity name: Weapon_Sword, not Sword. Random if omitted'),
     'values': map('Cell values by field id. Omitted fields get their defaults'),
   });
 

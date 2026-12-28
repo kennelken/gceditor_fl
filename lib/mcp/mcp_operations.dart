@@ -324,10 +324,10 @@ extension McpOperations on McpProject {
       return [];
     final result = <String>[];
     final fields = getTableFields(getTable(tableId));
+    _checkNewRowIds(tableId, rows.map((e) => e['id'] as String?).nonNulls.toList());
 
     for (var i = 0; i < rows.length; i++) {
       final rowId = rows[i]['id'] as String? ?? DbModelUtils.getRandomId();
-      _checkRowId(rowId);
       final values = (rows[i]['values'] as Map?) ?? {};
       McpValues.checkFieldNames(values.keys, fields, 'Row "$rowId"');
 
@@ -384,7 +384,7 @@ extension McpOperations on McpProject {
       }
 
       if (_changed(args['new_id'], rowId) case final newId?) {
-        _checkRowId(newId);
+        _checkNewRowIds(tableId, [newId]);
         execute(DbCmdEditTableRowId.values(tableId: tableId, oldId: rowId, newId: newId));
       }
     }
@@ -397,12 +397,31 @@ extension McpOperations on McpProject {
       execute(DbCmdDeleteDataRow.values(tableId: tableId, rowId: rowId));
   }
 
-  void _checkRowId(String rowId) {
-    if (!DbModelUtils.validateId(rowId)) //
-      throw McpError('Row id "$rowId" is invalid: use letters, digits and "_", at least 2 characters, do not start with a digit');
-    final table = model.cache.getTableByRowId(rowId);
-    if (table != null) //
-      throw McpError('Row "$rowId" already exists in table "${table.id}". Row ids are unique across all tables');
+  /// Reports all the conflicts at once, so the agent can choose a naming scheme instead of fixing the ids one by one.
+  void _checkNewRowIds(String tableId, List<String> rowIds) {
+    const maxReported = 20;
+    final errors = <String>[];
+    final used = <String>{};
+    for (final rowId in rowIds) {
+      final table = model.cache.getTableByRowId(rowId);
+      if (!DbModelUtils.validateId(rowId)) {
+        errors.add('"$rowId" is invalid: use letters, digits and "_", at least 2 characters, do not start with a digit');
+      } else if (table != null) {
+        errors.add('"$rowId" already exists in table "${table.id}"');
+      } else if (!used.add(rowId)) {
+        errors.add('"$rowId" is repeated in this call');
+      }
+    }
+    if (errors.isEmpty) //
+      return;
+
+    final tableClass = getTable(tableId).classId;
+    throw McpError('${errors.length} row id(s) can not be used in table "$tableId":\n'
+        '${errors.take(maxReported).map((e) => '- $e').join('\n')}\n'
+        '${errors.length > maxReported ? '... and ${errors.length - maxReported} more\n' : ''}'
+        'Row ids must be unique across ALL tables of the project, not only within a table. '
+        'Prefix all ids of this table with the entity name, e.g. "${tableClass}_${rowIds.first}", and update the references to them. '
+        'The rows that already exist can be renamed by update_rows with new_id, it updates the references automatically.');
   }
 
   // ---- tree
