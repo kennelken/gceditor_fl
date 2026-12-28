@@ -970,6 +970,24 @@ class DbModelUtils {
     return result ?? parseDefaultValueByFieldOrDefault(model, field, field.defaultValue);
   }
 
+  /// Checks the structure of a value: whether it is a list, a dictionary, etc. Unlike [validateValue] accepts invalid simple values,
+  /// because they are allowed to be in the model and are reported as problems.
+  static bool isCompatibleValue(DbModel model, ClassMetaFieldDescription field, DataTableCellValue value) {
+    final type = field.typeInfo.type;
+    if (!type.isList()) //
+      return value.listCellValues == null;
+    if (value.listCellValues == null) //
+      return false;
+    if (value.listCellValues!.isEmpty) //
+      return true;
+    if (type.hasMultiValueType()) {
+      final columnsCount = getListInlineColumns(model, field.valueTypeInfo!)!.length;
+      return value.listInlineCellValues()!.length == value.listCellValues!.length &&
+          value.listInlineCellValues()!.every((e) => e.values?.length == columnsCount);
+    }
+    return type.hasKeyType() == (value.dictionaryCellValues()!.length == value.listCellValues!.length);
+  }
+
   static bool _isValidListInline(DbModel model, ClassMetaFieldDescription field, DataTableCellValue value) {
     final columnsCount = getListInlineColumns(model, field.valueTypeInfo!)!.length;
     return (value.listInlineCellValues()?.every((e) => e.values?.length == columnsCount) ?? false) && validateValue(model, field, value);

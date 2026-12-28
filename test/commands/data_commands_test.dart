@@ -12,6 +12,7 @@ import 'package:gceditor/model/db_cmd/db_cmd_add_class_field.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_data_row.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_new_table.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_copypaste.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_delete_class_field.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_delete_data_row.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_delete_table.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_class_field.dart';
@@ -274,6 +275,15 @@ void main() {
       expectWorks(model, paste('Weapons', 'Items', [0], [2], cut: true, replace: true));
       expect(rowIds(model, 'Weapons'), ['Bow']);
       expect(valueOf(model, 'Gem', 'title'), 'Sword');
+    });
+
+    test('rows of a class without fields', () {
+      expectWorks(model, DbCmdEditTable.values(entityId: 'Others', classId: 'Loot'));
+      expectWorks(model, DbCmdDeleteClassField.values(entityId: 'Loot', fieldId: 'amount'));
+      expectWorks(model, DbCmdDeleteClassField.values(entityId: 'Loot', fieldId: 'kind'));
+      expectWorks(model, paste('Others', 'Items', [0], [1], cut: true, replace: true));
+      expectWorks(model, paste('Others', 'Items', [0], [0], cut: true));
+      expect(rowIds(model, 'Others'), isEmpty);
     });
 
     test('paste from a spreadsheet', () {

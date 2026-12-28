@@ -9,6 +9,7 @@ import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
+import 'package:gceditor/model/db/enum_value.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/db_cmd/base_db_cmd.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_add_class_field.dart';
@@ -27,16 +28,24 @@ import 'package:gceditor/model/db_cmd/db_cmd_delete_table.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_class.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_class_field.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_class_interface.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_edit_enum_file_settings.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_enum_value.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_edit_meta_entity_description.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_meta_entity_id.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_edit_project_settings.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_table.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_table_cell_value.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_edit_table_row_id.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_fill_column.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_generate_enum_values_from_files.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_class_field.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_class_interface.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_data_row.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_enum.dart';
 import 'package:gceditor/model/db_cmd/db_cmd_reorder_meta_entity.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_resize_column.dart';
+import 'package:gceditor/model/db_cmd/db_cmd_resize_inner_cell.dart';
+import 'package:gceditor/model/db_network/data_table_column.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
 
 import 'command_test_utils.dart';
@@ -122,7 +131,7 @@ class _CommandGenerator {
     final enumEntity = model.cache.allEnums.isEmpty ? (ClassMetaEntityEnum()..id = 'missing') : pick(model.cache.allEnums);
     final enumValue = enumEntity.values.isEmpty ? 'missing' : pick(enumEntity.values).id;
 
-    switch (random.nextInt(30)) {
+    switch (random.nextInt(32)) {
       case 0:
         return DbCmdAddNewClass.fromType(
             entityId: newEntityId(), type: pick([ClassMetaType.$class, ClassMetaType.$enum, ClassMetaType.$group]), index: index(3), parentId: groupId);
@@ -198,6 +207,38 @@ class _CommandGenerator {
         return DbCmdEditMetaEntityId.values(entityId: anyId, newValue: newEntityId());
       case 28:
         return DbCmdReorderMetaEntity.values(entityId: anyId, parentId: groupId, index: index(3));
+      case 29:
+        return pick<BaseDbCmd>([
+          DbCmdEditMetaEntityDescription.values(entityId: anyId, newValue: pick(['', 'text', 'multi\nline'])),
+          DbCmdEditProjectSettings.values(
+            timezone: random.nextInt(24) / 2,
+            saveDelay: random.nextInt(80).toDouble(),
+            outputPath: pick([null, '', 'out']),
+            historyPath: pick([null, '', 'hist']),
+          ),
+          DbCmdEditEnumFileSettings.values(
+              entityId: enumEntity.id, autoByFile: random.nextBool(), filePathRegex: pick([null, '', r'(\w+)\.png', '(']), enumNameFromRegex: pick([null, r'$1'])),
+          DbCmdGenerateEnumValuesFromFiles.values(entityId: enumEntity.id, newValues: [EnumValue()..id = 'id_${_nextId++}', ...enumEntity.values]),
+        ]);
+      case 30:
+        if (tableFields.isEmpty) //
+          return DbCmdResizeColumn.values(tableId: table.id, toResizeIds: true, width: 50.0 + random.nextInt(300), oldWidth: 200);
+        final field = pick(tableFields);
+        final innerCells = DbModelUtils.getInnerCellsCount(model, field) ?? 1;
+        return pick<BaseDbCmd>([
+          DbCmdFillColumn.values(dataColumnsByTable: {
+            table.id: [
+              DataTableColumn.data(field.id, List.generate(max(0, table.rows.length - random.nextInt(8) ~/ 7), (_) => cellValue(field)))
+            ]
+          }),
+          DbCmdResizeColumn.values(
+              tableId: table.id, fieldId: field.id, width: 50.0 + random.nextInt(300), oldWidth: DbModelUtils.getTableColumnWidth(table, field)),
+          DbCmdResizeInnerCell.values(
+              tableId: table.id,
+              fieldId: field.id,
+              flexes: List.filled(max(1, innerCells), 1 / max(1, innerCells)),
+              oldFlexes: List.filled(max(1, innerCells), 1 / max(1, innerCells))),
+        ]);
       default:
         final toTable = pick([table, ...model.cache.allDataTables]);
         final mode = random.nextInt(5);
@@ -245,6 +286,7 @@ void main() {
       }
       model.cache.invalidate();
       final generator = _CommandGenerator(Random(seed), model);
+      final commands = <BaseDbCmd>[];
       final undoCommands = <BaseDbCmd>[];
       final states = <String>[];
       final log = <String>[];
@@ -270,6 +312,7 @@ void main() {
         }
 
         states.add(toNormalizedText(model));
+        commands.add(transfer(command));
         undoCommands.add(transfer(command.createUndoCmd(model)));
         final result = command.execute(model);
         expect(result.success, isTrue, reason: '${result.error}\n${describe()}');
@@ -277,17 +320,30 @@ void main() {
         executed.update(command.$type!.name, (value) => value + 1, ifAbsent: () => 1);
       }
 
-      while (undoCommands.isNotEmpty) {
-        final undo = undoCommands.removeLast();
-        final result = undo.execute(model);
-        expect(result.success, isTrue, reason: 'undo ${log.length}: ${result.error}\n${describe()}');
-        checkIntegrity(model, reason: 'undo, ${describe()}');
-        expectSameText(toNormalizedText(model), states.removeLast(), 'undo has not restored the state, ${describe()}');
-        log.removeLast();
+      states.add(toNormalizedText(model));
+
+      // walk through the history like a user who presses undo and redo
+      var position = commands.length;
+      void step(bool redo) {
+        final index = redo ? position : position - 1;
+        position += redo ? 1 : -1;
+        final name = '${redo ? 'redo' : 'undo'} of ${index + 1} of ${commands.length}, seed $seed: ${log[index]}';
+        final result = transfer(redo ? commands[index] : undoCommands[index]).execute(model);
+        expect(result.success, isTrue, reason: '$name: ${result.error}');
+        checkIntegrity(model, reason: name);
+        expectSameText(toNormalizedText(model), states[position], '$name gives a wrong state');
       }
+
+      while (position > 0) //
+        step(false);
+      while (position < commands.length) //
+        step(true);
+      final random = Random(seed);
+      for (var i = 0; i < 40 && commands.isNotEmpty; i++) //
+        step(position == 0 || (position < commands.length && random.nextInt(3) == 0));
     }
 
     // the generator is useful only if it produces valid commands of (almost) every type
-    expect(executed.length, greaterThanOrEqualTo(24), reason: 'types of the executed commands: $executed');
+    expect(executed.length, greaterThanOrEqualTo(31), reason: 'types of the executed commands: $executed');
   });
 }

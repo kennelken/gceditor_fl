@@ -178,17 +178,16 @@ DbModel buildModel() {
 
 String toText(DbModel model) => const JsonEncoder.withIndent(' ').convert(model.toJson());
 
-/// Ignores the differences that do not have any meaning for the user.
-String toNormalizedText(DbModel model) {
+/// Ignores the differences that do not have any meaning for the user: 1 and 1.0, a missing and a default value.
+/// Sizes of the columns are ignored too unless [withLayout] is set.
+String toNormalizedText(DbModel model, {bool withLayout = false}) {
   dynamic normalize(dynamic value) {
     if (value is List) //
       return value.map(normalize).toList();
     if (value is Map) {
       return {
         for (final MapEntry(:key, value: entryValue) in value.entries)
-          if (key != 'columnInnerCellFlex' &&
-              key != 'columWidth' &&
-              key != 'idsColumnWidth' &&
+          if ((withLayout || (key != 'columnInnerCellFlex' && key != 'columWidth' && key != 'idsColumnWidth')) &&
               !(key == 'exportList' && entryValue != true) &&
               !(key == 'rowHeightMultiplier' && (entryValue ?? 1) == 1))
             key: normalize(entryValue)
@@ -263,10 +262,10 @@ void checkIntegrity(DbModel model, {String? reason}) {
   expectSameText(toText(DbModel.fromJson(jsonDecode(text))), text, 'the project is not the same after saving and loading$where');
 }
 
-/// Executes a command and checks that undo and redo work. The command stays applied.
-void expectWorks(DbModel model, BaseDbCmd command) {
+/// Executes a command and checks that undo and redo work, also repeatedly. The command stays applied.
+void expectWorks(DbModel model, BaseDbCmd command, {bool withLayout = false}) {
   final name = command.$type!.name;
-  final before = toNormalizedText(model);
+  final before = toNormalizedText(model, withLayout: withLayout);
   final undo = transfer(command.createUndoCmd(model));
 
   void run(BaseDbCmd command, String step) {
@@ -276,11 +275,13 @@ void expectWorks(DbModel model, BaseDbCmd command) {
   }
 
   run(command, 'execute');
-  final after = toNormalizedText(model);
-  run(undo, 'undo');
-  expectSameText(toNormalizedText(model), before, '$name: undo does not restore the initial state');
-  run(command, 'redo');
-  expectSameText(toNormalizedText(model), after, '$name: redo gives a different result');
+  final after = toNormalizedText(model, withLayout: withLayout);
+  for (var i = 0; i < 2; i++) {
+    run(undo, 'undo');
+    expectSameText(toNormalizedText(model, withLayout: withLayout), before, '$name: undo does not restore the initial state');
+    run(command, 'redo');
+    expectSameText(toNormalizedText(model, withLayout: withLayout), after, '$name: redo gives a different result');
+  }
 }
 
 /// Checks that a command is rejected without an exception and without any changes in the model.
