@@ -335,7 +335,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
         'class_id': S.string('Class of the rows, not an interface'),
         'description': S.string('Description'),
         'rows': S.list(S.row, 'Rows'),
-        'export_list': S.boolean('Generate a list with all the items of this table (C# and Java only)'),
+        'export_list': S.boolean('Generate a list with all the items of this table (C#, Java, and Rust)'),
         'group': S.group,
       },
       required: ['id', 'class_id'],
@@ -348,7 +348,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
       {
         'id': S.string('Table id'),
         'class_id': S.string('New class of the rows'),
-        'export_list': S.boolean('Generate a list with all the items of this table (C# and Java only)'),
+        'export_list': S.boolean('Generate a list with all the items of this table (C#, Java, and Rust)'),
       },
       required: ['id'],
       destructive: true,
@@ -633,6 +633,7 @@ base class GceditorMcpServer extends MCPServer with ToolsSupport {
         'kind': entity is TableMetaGroup ? 'group' : 'table',
         if (entity.description.isNotEmpty) 'description': entity.description,
         if (entity is TableMetaEntity) 'class_id': entity.classId,
+        if (entity is TableMetaEntity && entity.exportList != null) 'export_list': entity.exportList,
         if (entity is TableMetaEntity) 'rows_count': entity.rows.length,
         if (entity is TableMetaGroup) 'entries': entity.entries.map(_tableToTree).toList(),
       };

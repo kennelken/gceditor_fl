@@ -8,6 +8,7 @@ import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
+import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/utils/utils.dart';
 
 import 'generators_common.dart';
@@ -28,6 +29,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
   static const _paramTableClassMap = 'tableClassMap';
   static const _paramTableParsers = 'tableParsers';
   static const _paramIndexBuilders = 'indexBuilders';
+  static const _paramListBuilders = 'listBuilders';
   static const _paramIndexFields = 'indexFields';
   static const _paramModelItemImpls = 'modelItemImpls';
   static const _paramReferenceAccessors = 'referenceAccessors';
@@ -50,6 +52,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramTableClassMap: _getTableClassMap(model, data),
         _paramTableParsers: _getTableParsers(model, data),
         _paramIndexBuilders: _getIndexBuilders(model, data),
+        _paramListBuilders: _getListBuilders(model, data),
         _paramIndexFields: _getIndexFields(model, data),
         _paramModelItemImpls: _getModelItemImpls(model, data),
         _paramReferenceAccessors: _getReferenceAccessors(model, data),
@@ -84,13 +87,39 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     return GeneratorResult.success();
   }
 
+  static const _rustNonRawKeywords = {'self', 'super', 'crate', 'Self', '_'};
+  static const _rustRawKeywords = {
+    'as', 'async', 'await', 'break', 'const', 'continue', 'dyn', 'else', 'enum', 'extern',
+    'false', 'fn', 'for', 'if', 'impl', 'in', 'let', 'loop', 'match', 'mod', 'move', 'mut',
+    'pub', 'ref', 'return', 'static', 'struct', 'trait', 'true', 'type', 'unsafe', 'use',
+    'where', 'while', 'abstract', 'become', 'box', 'do', 'final', 'macro', 'override',
+    'priv', 'try', 'typeof', 'unsized', 'virtual', 'yield', 'gen',
+  };
+
+  String _escapeIdentifier(String name) {
+    if (_rustNonRawKeywords.contains(name)) {
+      return '${name}_';
+    }
+    if (_rustRawKeywords.contains(name)) {
+      return 'r#$name';
+    }
+    return name;
+  }
+
+  void _writeDocComment(StringBuffer sb, String description) {
+    final trimmed = description.trim();
+    if (trimmed.isEmpty) return;
+    for (final line in trimmed.split('\n')) {
+      final clean = line.trimRight();
+      sb.writeln(clean.isEmpty ? '///' : '/// $clean');
+    }
+  }
+
   String _getEnums(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
     for (final enumEntity in model.cache.allEnums) {
       final typeName = '${data.prefix}${enumEntity.id}${data.postfix}';
-      if (enumEntity.description.trim().isNotEmpty) {
-        sb.writeln('/// ${enumEntity.description.trim()}');
-      }
+      _writeDocComment(sb, enumEntity.description);
       sb.writeln('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]');
       sb.writeln('pub enum $typeName {');
       if (enumEntity.values.isEmpty) {
@@ -102,7 +131,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           if (i == 0) {
             sb.writeln('${_indent}#[default]');
           }
-          sb.writeln('${_indent}${val.id},');
+          sb.writeln('${_indent}${_escapeIdentifier(val.id)},');
         }
       }
       sb.writeln('}');
@@ -114,7 +143,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       } else {
         sb.writeln('${_indent}${_indent}match self {');
         for (final val in enumEntity.values) {
-          sb.writeln('${_indent}${_indent}${_indent}Self::${val.id} => "${val.id}",');
+          sb.writeln('${_indent}${_indent}${_indent}Self::${_escapeIdentifier(val.id)} => "${val.id}",');
         }
         sb.writeln('${_indent}${_indent}}');
       }
@@ -124,7 +153,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       sb.writeln('${_indent}pub fn from_str(s: &str) -> Option<Self> {');
       sb.writeln('${_indent}${_indent}match s {');
       for (final val in enumEntity.values) {
-        sb.writeln('${_indent}${_indent}${_indent}"${val.id}" => Some(Self::${val.id}),');
+        sb.writeln('${_indent}${_indent}${_indent}"${val.id}" => Some(Self::${_escapeIdentifier(val.id)}),');
       }
       if (enumEntity.values.isEmpty) {
         sb.writeln('${_indent}${_indent}${_indent}"" | "None" => Some(Self::None),');
@@ -155,9 +184,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final isValueType = classEntity.classType == ClassType.valueType;
 
       final sb = StringBuffer();
-      if (classEntity.description.trim().isNotEmpty) {
-        sb.writeln('/// ${classEntity.description.trim()}');
-      }
+      _writeDocComment(sb, classEntity.description);
       sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
       sb.writeln('pub struct $typeName {');
       if (!isValueType) {
@@ -167,7 +194,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final allFields = model.cache.getAllFields(classEntity);
       for (final field in allFields) {
         final rustType = _getRustType(model, data, field);
-        sb.writeln('${_indent}pub ${field.id}: $rustType,');
+        sb.writeln('${_indent}pub ${_escapeIdentifier(field.id)}: $rustType,');
       }
       sb.writeln('}');
       sb.writeln();
@@ -374,10 +401,11 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in iface.fields) {
             if (!ifaceParentFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              sb.writeln('${_indent}fn ${field.id}(&self) -> $retType {');
+              final escapedField = _escapeIdentifier(field.id);
+              sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
-                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $ifaceTraitName::${field.id}(*item),');
+                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $ifaceTraitName::$escapedField(*item),');
               }
               sb.writeln('${_indent}${_indent}}');
               sb.writeln('${_indent}}');
@@ -417,10 +445,11 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in c.fields) {
             if (!inheritedFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              sb.writeln('${_indent}fn ${field.id}(&self) -> $retType {');
+              final escapedField = _escapeIdentifier(field.id);
+              sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
-                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $traitName::${field.id}(*item),');
+                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $traitName::$escapedField(*item),');
               }
               sb.writeln('${_indent}${_indent}}');
               sb.writeln('${_indent}}');
@@ -442,10 +471,11 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in iface.fields) {
             if (!ifaceParentFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              sb.writeln('${_indent}fn ${field.id}(&self) -> $retType {');
+              final escapedField = _escapeIdentifier(field.id);
+              sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
-                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $ifaceTraitName::${field.id}(*item),');
+                sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(item) => $ifaceTraitName::$escapedField(*item),');
               }
               sb.writeln('${_indent}${_indent}}');
               sb.writeln('${_indent}}');
@@ -464,7 +494,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       for (final tc in implementingTables) {
         final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
         for (final t in tables) {
-          sb.writeln('${_indent}${_indent}for item in &root.tables.${t.id} {');
+          sb.writeln('${_indent}${_indent}for item in &root.tables.${_escapeIdentifier(t.id)} {');
           sb.writeln('${_indent}${_indent}${_indent}result.push(Self::${tc.id}(item));');
           sb.writeln('${_indent}${_indent}}');
         }
@@ -478,11 +508,20 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       sb.writeln('${_indent}type Output = Self;');
       sb.writeln('${_indent}fn get_from_root(root: &\'a ${data.prefix}Root${data.postfix}, id: &str) -> Option<Self::Output> {');
       for (final tc in implementingTables) {
-        final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
+        final tables = model.cache.allDataTables.where((t) => t.classId == tc.id).toList();
         final lowerName = tc.id.toLowerCase();
-        for (final t in tables) {
-          sb.writeln('${_indent}${_indent}if let Some(&idx) = root.${lowerName}_by_id.get(id) {');
-          sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${t.id}[idx]));');
+        if (tables.length == 1) {
+          sb.writeln('${_indent}${_indent}if let Some(&(_, idx)) = root.${lowerName}_by_id.get(id) {');
+          sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[0].id)}[idx]));');
+          sb.writeln('${_indent}${_indent}}');
+        } else if (tables.length > 1) {
+          sb.writeln('${_indent}${_indent}if let Some(&(table_idx, idx)) = root.${lowerName}_by_id.get(id) {');
+          sb.writeln('${_indent}${_indent}${_indent}return match table_idx {');
+          for (var ti = 0; ti < tables.length; ti++) {
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx])),');
+          }
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}_ => None,');
+          sb.writeln('${_indent}${_indent}${_indent}};');
           sb.writeln('${_indent}${_indent}}');
         }
       }
@@ -531,7 +570,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         for (final tc in allTableClasses) {
           final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
           for (final t in tables) {
-            sb.writeln('${_indent}${_indent}for item in &root.tables.${t.id} {');
+            sb.writeln('${_indent}${_indent}for item in &root.tables.${_escapeIdentifier(t.id)} {');
             sb.writeln('${_indent}${_indent}${_indent}result.push(Self::${tc.id}(item));');
             sb.writeln('${_indent}${_indent}}');
           }
@@ -545,11 +584,20 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         sb.writeln('${_indent}type Output = Self;');
         sb.writeln('${_indent}fn get_from_root(root: &\'a ${data.prefix}Root${data.postfix}, id: &str) -> Option<Self::Output> {');
         for (final tc in allTableClasses) {
-          final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
+          final tables = model.cache.allDataTables.where((t) => t.classId == tc.id).toList();
           final lowerName = tc.id.toLowerCase();
-          for (final t in tables) {
-            sb.writeln('${_indent}${_indent}if let Some(&idx) = root.${lowerName}_by_id.get(id) {');
-            sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${t.id}[idx]));');
+          if (tables.length == 1) {
+            sb.writeln('${_indent}${_indent}if let Some(&(_, idx)) = root.${lowerName}_by_id.get(id) {');
+            sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[0].id)}[idx]));');
+            sb.writeln('${_indent}${_indent}}');
+          } else if (tables.length > 1) {
+            sb.writeln('${_indent}${_indent}if let Some(&(table_idx, idx)) = root.${lowerName}_by_id.get(id) {');
+            sb.writeln('${_indent}${_indent}${_indent}return match table_idx {');
+            for (var ti = 0; ti < tables.length; ti++) {
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx])),');
+            }
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}_ => None,');
+            sb.writeln('${_indent}${_indent}${_indent}};');
             sb.writeln('${_indent}${_indent}}');
           }
         }
@@ -569,31 +617,157 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     sb.writeln('pub struct TablesList {');
     for (final table in model.cache.allDataTables) {
       final className = '${data.prefix}${table.classId}${data.postfix}';
-      sb.writeln('${_indent}pub ${table.id}: Vec<$className>,');
+      sb.writeln('${_indent}pub ${_escapeIdentifier(table.id)}: Vec<$className>,');
     }
     sb.writeln('}');
     return sb.toString();
   }
 
-  String _getListsStruct(DbModel model, GeneratorRust data) {
-    final sb = StringBuffer();
-    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
-    sb.writeln('pub struct ItemsLists {');
-    for (final classEntity in model.cache.allClasses) {
-      if (classEntity.exportList != true) continue;
-      final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
-      final allItems = model.cache.allDataTables
-          .where((element) => thisAndParentClasses.contains(element.classId))
-          .toMap((e) => MapEntry(e.classId, e.rows));
-      for (final kvp in allItems.entries) {
-        for (final row in kvp.value) {
-          if (row.id.isNotEmpty) {
-            sb.writeln('${_indent}pub ${row.id.toLowerCase()}: Option<String>,');
-          }
+  String? _getListTargetType(DbModel model, GeneratorRust data, ClassMetaEntity classEntity) {
+    if (model.cache.allDataTables.any((t) => t.classId == classEntity.id)) {
+      return '${data.prefix}${classEntity.id}${data.postfix}';
+    }
+    if (_getImplementingTableClasses(model, classEntity).isNotEmpty) {
+      return '${data.prefix}${classEntity.id}Ref<\'a>';
+    }
+    return null;
+  }
+
+  List<({String tableId, String classId, String rowId})> _getExportedClassRows(DbModel model, ClassMetaEntity classEntity) {
+    final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
+    final seenFieldNames = <String>{};
+    final result = <({String tableId, String classId, String rowId})>[];
+    for (final table in model.cache.allDataTables) {
+      if (!thisAndParentClasses.contains(table.classId)) continue;
+      for (final row in table.rows) {
+        if (row.id.isEmpty) continue;
+        final fieldName = row.id.toLowerCase();
+        if (seenFieldNames.add(fieldName)) {
+          result.add((tableId: table.id, classId: table.classId, rowId: row.id));
         }
       }
     }
+    return result;
+  }
+
+  List<String> _getExportedTableRowIds(TableMetaEntity tableEntity) {
+    final seenFieldNames = <String>{};
+    final result = <String>[];
+    for (final row in tableEntity.rows) {
+      if (row.id.isEmpty) continue;
+      final fieldName = row.id.toLowerCase();
+      if (seenFieldNames.add(fieldName)) {
+        result.add(row.id);
+      }
+    }
+    return result;
+  }
+
+  String _getTableListFieldName(TableMetaEntity tableEntity, Set<String> usedClassFieldNames) {
+    final baseName = tableEntity.id.toLowerCase();
+    return usedClassFieldNames.contains(baseName) ? '${baseName}_table' : baseName;
+  }
+
+  void _writeItemsListStruct(
+    StringBuffer sb,
+    GeneratorRust data,
+    String structName,
+    List<String> rowIds,
+    String? targetLookupType,
+  ) {
+    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+    sb.writeln('pub struct $structName {');
+    for (final rowId in rowIds) {
+      sb.writeln('${_indent}pub ${_escapeIdentifier(rowId.toLowerCase())}: Option<String>,');
+    }
     sb.writeln('}');
+    sb.writeln();
+
+    if (rowIds.isNotEmpty && targetLookupType != null) {
+      final returnType = targetLookupType.endsWith("<'a>") ? targetLookupType : "&'a $targetLookupType";
+      sb.writeln('impl $structName {');
+      for (final rowId in rowIds) {
+        final fieldName = _escapeIdentifier(rowId.toLowerCase());
+        sb.writeln('${_indent}pub fn $fieldName<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<$returnType> {');
+        sb.writeln('${_indent}${_indent}self.$fieldName.as_deref().and_then(|id| root.get::<$targetLookupType>(id))');
+        sb.writeln('${_indent}}');
+      }
+      sb.writeln('}');
+      sb.writeln();
+    }
+  }
+
+  String _getListsStruct(DbModel model, GeneratorRust data) {
+    final sb = StringBuffer();
+    final itemsListsFields = <({String fieldName, String structName})>[];
+    final usedClassFieldNames = <String>{};
+
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.exportList != true) continue;
+      final structName = '${data.prefix}${classEntity.id}${data.postfix}ClassItemsList';
+      final fieldName = classEntity.id.toLowerCase();
+      usedClassFieldNames.add(fieldName);
+      itemsListsFields.add((fieldName: _escapeIdentifier(fieldName), structName: structName));
+
+      final rowIds = _getExportedClassRows(model, classEntity).map((e) => e.rowId).toList();
+      final targetLookupType = _getListTargetType(model, data, classEntity);
+      _writeItemsListStruct(sb, data, structName, rowIds, targetLookupType);
+    }
+
+    for (final tableEntity in model.cache.allDataTables) {
+      if (tableEntity.exportList != true) continue;
+      final structName = '${data.prefix}${tableEntity.id}${data.postfix}TableItemsList';
+      final fieldName = _escapeIdentifier(_getTableListFieldName(tableEntity, usedClassFieldNames));
+      itemsListsFields.add((fieldName: fieldName, structName: structName));
+
+      final rowIds = _getExportedTableRowIds(tableEntity);
+      final classEntity = model.cache.getEntity(tableEntity.classId) as ClassMetaEntity?;
+      final targetLookupType = classEntity != null ? _getListTargetType(model, data, classEntity) : null;
+      _writeItemsListStruct(sb, data, structName, rowIds, targetLookupType);
+    }
+
+    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+    sb.writeln('pub struct ItemsLists {');
+    for (final field in itemsListsFields) {
+      sb.writeln('${_indent}pub ${field.fieldName}: ${field.structName},');
+    }
+    sb.writeln('}');
+    return sb.toString();
+  }
+
+  String _getListBuilders(DbModel model, GeneratorRust data) {
+    final sb = StringBuffer();
+    final usedClassFieldNames = <String>{};
+
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.exportList != true) continue;
+      final rawListFieldName = classEntity.id.toLowerCase();
+      usedClassFieldNames.add(rawListFieldName);
+      final listFieldName = _escapeIdentifier(rawListFieldName);
+
+      for (final item in _getExportedClassRows(model, classEntity)) {
+        final classLower = item.classId.toLowerCase();
+        final rowField = _escapeIdentifier(item.rowId.toLowerCase());
+        sb.writeln('${_indent}${_indent}if root.${classLower}_by_id.contains_key("${item.rowId}") {');
+        sb.writeln('${_indent}${_indent}${_indent}root.lists.$listFieldName.$rowField = Some("${item.rowId}".to_string());');
+        sb.writeln('${_indent}${_indent}}');
+      }
+    }
+
+    for (final tableEntity in model.cache.allDataTables) {
+      if (tableEntity.exportList != true) continue;
+      final listFieldName = _escapeIdentifier(_getTableListFieldName(tableEntity, usedClassFieldNames));
+      final classEntity = model.cache.getEntity(tableEntity.classId) as ClassMetaEntity?;
+      if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
+
+      for (final rowId in _getExportedTableRowIds(tableEntity)) {
+        final rowField = _escapeIdentifier(rowId.toLowerCase());
+        sb.writeln('${_indent}${_indent}if root.tables.${_escapeIdentifier(tableEntity.id)}.iter().any(|item| item.id == "$rowId") {');
+        sb.writeln('${_indent}${_indent}${_indent}root.lists.$listFieldName.$rowField = Some("$rowId".to_string());');
+        sb.writeln('${_indent}${_indent}}');
+      }
+    }
+
     return sb.toString();
   }
 
@@ -623,12 +797,12 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
       final allFields = model.cache.getAllFields(classEntity);
       for (final field in allFields) {
-        final parseExpr = _getFieldParseExpr(model, data, field);
-        sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${field.id}: $parseExpr,');
+        final parseExpr = _getFieldParseExpr(model, data, field, mapVar: 'row_map');
+        sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_escapeIdentifier(field.id)}: $parseExpr,');
       }
 
       sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}};');
-      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.${table.id}.push(item);');
+      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.${_escapeIdentifier(table.id)}.push(item);');
       sb.writeln('${_indent}${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}}');
@@ -636,120 +810,148 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     return sb.toString();
   }
 
-  String _getFieldParseExpr(DbModel model, GeneratorRust data, ClassMetaFieldDescription field) {
-    final rawVal = 'row_map.get("${field.id}")';
+  String _getFieldParseExpr(DbModel model, GeneratorRust data, ClassMetaFieldDescription field, {String mapVar = 'row_map', int inlineDepth = 0}) {
+    final rawVal = '$mapVar.get("${field.id}")';
     switch (field.typeInfo.type) {
       case ClassFieldType.bool:
-        return 'parse_bool($rawVal)';
+        return 'parse_bool($rawVal, context)';
       case ClassFieldType.int:
-        return 'parse_i32($rawVal)';
+        return 'parse_i32($rawVal, context)';
       case ClassFieldType.long:
       case ClassFieldType.date:
       case ClassFieldType.duration:
-        return 'parse_i64($rawVal)';
+        return 'parse_i64($rawVal, context)';
       case ClassFieldType.float:
-        return 'parse_f32($rawVal)';
+        return 'parse_f32($rawVal, context)';
       case ClassFieldType.double:
-        return 'parse_f64($rawVal)';
+        return 'parse_f64($rawVal, context)';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
         return 'parse_string($rawVal)';
       case ClassFieldType.color:
-        return 'parse_color($rawVal)';
+        return 'parse_color($rawVal, context)';
       case ClassFieldType.vector2:
-        return 'parse_vec2($rawVal)';
+        return 'parse_vec2($rawVal, context)';
       case ClassFieldType.vector2Int:
-        return 'parse_ivec2($rawVal)';
+        return 'parse_ivec2($rawVal, context)';
       case ClassFieldType.vector3:
-        return 'parse_vec3($rawVal)';
+        return 'parse_vec3($rawVal, context)';
       case ClassFieldType.vector3Int:
-        return 'parse_ivec3($rawVal)';
+        return 'parse_ivec3($rawVal, context)';
       case ClassFieldType.vector4:
-        return 'parse_vec4($rawVal)';
+        return 'parse_vec4($rawVal, context)';
       case ClassFieldType.vector4Int:
-        return 'parse_ivec4($rawVal)';
+        return 'parse_ivec4($rawVal, context)';
       case ClassFieldType.rectangle:
-        return 'parse_rect($rawVal)';
+        return 'parse_rect($rawVal, context)';
       case ClassFieldType.rectangleInt:
-        return 'parse_irect($rawVal)';
+        return 'parse_irect($rawVal, context)';
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(field.typeInfo.classId!);
         if (classEntity is ClassMetaEntityEnum) {
           final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
-          return 'parse_string($rawVal).as_str().pipe($enumType::from_str).unwrap_or_default()';
+          return 'parse_enum::<$enumType>($rawVal, "$enumType", context)';
         }
         return '$rawVal.and_then(|v| v.as_str()).map(|s| s.to_string())';
       case ClassFieldType.list:
       case ClassFieldType.set:
         final elemParser = _getSimpleElementParser(model, data, field.valueTypeInfo!);
-        return 'parse_vec($rawVal, $elemParser)';
+        return 'parse_vec($rawVal, context, $elemParser)';
       case ClassFieldType.listInline:
         final inlineClassId = field.valueTypeInfo!.classId!;
         final inlineClassName = '${data.prefix}$inlineClassId${data.postfix}';
         final inlineEntity = model.cache.getEntity(inlineClassId) as ClassMetaEntity?;
         final inlineFields = inlineEntity != null ? model.cache.getAllFields(inlineEntity) : <ClassMetaFieldDescription>[];
+        final subMapVar = 'sub_map_$inlineDepth';
         final fieldInitsList = <String>[];
         if (inlineEntity != null && inlineEntity.classType != ClassType.valueType) {
-          fieldInitsList.add('id: sub_map.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string()');
-          fieldInitsList.add('is_global: sub_map.contains_key("id")');
+          fieldInitsList.add('id: $subMapVar.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string()');
+          fieldInitsList.add('is_global: $subMapVar.contains_key("id")');
         }
         for (final f in inlineFields) {
-          fieldInitsList.add('${f.id}: ${_getFieldParseExpr(model, data, f).replaceAll('row_map', 'sub_map')}');
+          fieldInitsList.add('${_escapeIdentifier(f.id)}: ${_getFieldParseExpr(model, data, f, mapVar: subMapVar, inlineDepth: inlineDepth + 1)}');
         }
         final fieldInits = fieldInitsList.join(', ');
-        return 'parse_vec($rawVal, |v| v.as_object().map(|sub_map| $inlineClassName { $fieldInits }).unwrap_or_default())';
+        return 'parse_vec($rawVal, context, |v, context| v.as_object().map(|$subMapVar| $inlineClassName { $fieldInits }).unwrap_or_default())';
       case ClassFieldType.dictionary:
+        final keyParser = _getSimpleKeyParser(model, data, field.keyTypeInfo!);
         final valParser = _getSimpleElementParser(model, data, field.valueTypeInfo!);
-        return 'parse_hash_map($rawVal, $valParser)';
+        return 'parse_hash_map($rawVal, context, $keyParser, $valParser)';
     }
   }
 
   String _getSimpleElementParser(DbModel model, GeneratorRust data, ClassFieldDescriptionDataInfo type) {
     switch (type.type) {
       case ClassFieldType.bool:
-        return '|v| parse_bool(Some(v))';
+        return '|v, context| parse_bool(Some(v), context)';
       case ClassFieldType.int:
-        return '|v| parse_i32(Some(v))';
+        return '|v, context| parse_i32(Some(v), context)';
       case ClassFieldType.long:
       case ClassFieldType.date:
       case ClassFieldType.duration:
-        return '|v| parse_i64(Some(v))';
+        return '|v, context| parse_i64(Some(v), context)';
       case ClassFieldType.float:
-        return '|v| parse_f32(Some(v))';
+        return '|v, context| parse_f32(Some(v), context)';
       case ClassFieldType.double:
-        return '|v| parse_f64(Some(v))';
+        return '|v, context| parse_f64(Some(v), context)';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
-        return '|v| parse_string(Some(v))';
+        return '|v, _| parse_string(Some(v))';
       case ClassFieldType.color:
-        return '|v| parse_color(Some(v))';
+        return '|v, context| parse_color(Some(v), context)';
       case ClassFieldType.vector2:
-        return '|v| parse_vec2(Some(v))';
+        return '|v, context| parse_vec2(Some(v), context)';
       case ClassFieldType.vector2Int:
-        return '|v| parse_ivec2(Some(v))';
+        return '|v, context| parse_ivec2(Some(v), context)';
       case ClassFieldType.vector3:
-        return '|v| parse_vec3(Some(v))';
+        return '|v, context| parse_vec3(Some(v), context)';
       case ClassFieldType.vector3Int:
-        return '|v| parse_ivec3(Some(v))';
+        return '|v, context| parse_ivec3(Some(v), context)';
       case ClassFieldType.vector4:
-        return '|v| parse_vec4(Some(v))';
+        return '|v, context| parse_vec4(Some(v), context)';
       case ClassFieldType.vector4Int:
-        return '|v| parse_ivec4(Some(v))';
+        return '|v, context| parse_ivec4(Some(v), context)';
       case ClassFieldType.rectangle:
-        return '|v| parse_rect(Some(v))';
+        return '|v, context| parse_rect(Some(v), context)';
       case ClassFieldType.rectangleInt:
-        return '|v| parse_irect(Some(v))';
+        return '|v, context| parse_irect(Some(v), context)';
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(type.classId!);
         if (classEntity is ClassMetaEntityEnum) {
           final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
-          return '|v| parse_string(Some(v)).as_str().pipe($enumType::from_str).unwrap_or_default()';
+          return '|v, context| parse_enum::<$enumType>(Some(v), "$enumType", context)';
         }
-        return '|v| parse_string(Some(v))';
+        return '|v, _| parse_string(Some(v))';
       default:
-        return '|v| parse_string(Some(v))';
+        return '|v, _| parse_string(Some(v))';
+    }
+  }
+
+  String _getSimpleKeyParser(DbModel model, GeneratorRust data, ClassFieldDescriptionDataInfo type) {
+    switch (type.type) {
+      case ClassFieldType.bool:
+        return '|k, context| match k { "true" | "1" => true, "false" | "0" => false, _ => { context.log_error(format!("Failed to parse bool key: {k}")); false } }';
+      case ClassFieldType.int:
+        return '|k, context| k.parse::<i32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i32 key: {k}")); 0 })';
+      case ClassFieldType.long:
+      case ClassFieldType.date:
+      case ClassFieldType.duration:
+        return '|k, context| k.parse::<i64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i64 key: {k}")); 0 })';
+      case ClassFieldType.float:
+        return '|k, context| k.parse::<f32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f32 key: {k}")); 0.0 })';
+      case ClassFieldType.double:
+        return '|k, context| k.parse::<f64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f64 key: {k}")); 0.0 })';
+      case ClassFieldType.reference:
+        final classEntity = model.cache.getEntity(type.classId!);
+        if (classEntity is ClassMetaEntityEnum) {
+          final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
+          return '|k, context| $enumType::from_str(k).unwrap_or_else(|| { context.log_error(format!("Unknown enum key \'{k}\' for $enumType")); $enumType::default() })';
+        }
+        return '|k, _| k.to_string()';
+      default:
+        return '|k, _| k.to_string()';
     }
   }
 
@@ -757,19 +959,22 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     final sb = StringBuffer();
     for (final classEntity in model.cache.allClasses) {
       if (classEntity.classType != ClassType.referenceType) continue;
-      sb.writeln('${_indent}${classEntity.id.toLowerCase()}_by_id: std::collections::HashMap<String, usize>,');
+      sb.writeln('${_indent}${classEntity.id.toLowerCase()}_by_id: std::collections::HashMap<String, (usize, usize)>,');
     }
     return sb.toString();
   }
 
   String _getIndexBuilders(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
+    final classTableIndices = <String, int>{};
     for (final table in model.cache.allDataTables) {
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
       if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
+      final tableIdx = classTableIndices[table.classId] ?? 0;
+      classTableIndices[table.classId] = tableIdx + 1;
       final lowerName = classEntity.id.toLowerCase();
-      sb.writeln('${_indent}${_indent}for (idx, item) in root.tables.${table.id}.iter().enumerate() {');
-      sb.writeln('${_indent}${_indent}${_indent}root.${lowerName}_by_id.insert(item.id.clone(), idx);');
+      sb.writeln('${_indent}${_indent}for (idx, item) in root.tables.${_escapeIdentifier(table.id)}.iter().enumerate() {');
+      sb.writeln('${_indent}${_indent}${_indent}root.${lowerName}_by_id.insert(item.id.clone(), ($tableIdx, idx));');
       sb.writeln('${_indent}${_indent}}');
     }
     return sb.toString();
@@ -786,29 +991,52 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
       final className = '${data.prefix}${classEntity.id}${data.postfix}';
       final lowerName = classEntity.id.toLowerCase();
+      final tables = model.cache.allDataTables.where((t) => t.classId == table.classId).toList();
+
+      String lookupExpr() {
+        if (tables.length == 1) {
+          return 'root.${lowerName}_by_id.get(id).map(|&(_, idx)| &root.tables.${_escapeIdentifier(tables[0].id)}[idx])';
+        }
+        final arms = [
+          for (var ti = 0; ti < tables.length; ti++) '$ti => Some(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx]),',
+          '_ => None,',
+        ].join(' ');
+        return 'root.${lowerName}_by_id.get(id).and_then(|&(table_idx, idx)| match table_idx { $arms })';
+      }
 
       sb.writeln('impl ${data.prefix}ModelItem for $className {');
       sb.writeln('${_indent}fn get_from_root<\'a>(root: &\'a ${data.prefix}Root${data.postfix}, id: &str) -> Option<&\'a Self> {');
-      sb.writeln('${_indent}${_indent}root.${lowerName}_by_id.get(id).map(|&idx| &root.tables.${table.id}[idx])');
+      sb.writeln('${_indent}${_indent}${lookupExpr()}');
       sb.writeln('${_indent}}');
       sb.writeln('${_indent}fn get_all_from_root(root: &${data.prefix}Root${data.postfix}) -> &[Self] {');
-      sb.writeln('${_indent}${_indent}&root.tables.${table.id}');
+      sb.writeln('${_indent}${_indent}&root.tables.${_escapeIdentifier(tables[0].id)}');
       sb.writeln('${_indent}}');
       sb.writeln('}');
       sb.writeln();
 
       sb.writeln('impl<\'a> ${data.prefix}Collection<\'a> for $className {');
-      sb.writeln('${_indent}type Output = &\'a [Self];');
-      sb.writeln('${_indent}fn get_all_from_root(root: &\'a ${data.prefix}Root${data.postfix}) -> Self::Output {');
-      sb.writeln('${_indent}${_indent}&root.tables.${table.id}');
-      sb.writeln('${_indent}}');
+      if (tables.length == 1) {
+        sb.writeln('${_indent}type Output = &\'a [Self];');
+        sb.writeln('${_indent}fn get_all_from_root(root: &\'a ${data.prefix}Root${data.postfix}) -> Self::Output {');
+        sb.writeln('${_indent}${_indent}&root.tables.${_escapeIdentifier(tables[0].id)}');
+        sb.writeln('${_indent}}');
+      } else {
+        sb.writeln('${_indent}type Output = Vec<&\'a Self>;');
+        sb.writeln('${_indent}fn get_all_from_root(root: &\'a ${data.prefix}Root${data.postfix}) -> Self::Output {');
+        sb.writeln('${_indent}${_indent}let mut result = Vec::new();');
+        for (final t in tables) {
+          sb.writeln('${_indent}${_indent}result.extend(root.tables.${_escapeIdentifier(t.id)}.iter());');
+        }
+        sb.writeln('${_indent}${_indent}result');
+        sb.writeln('${_indent}}');
+      }
       sb.writeln('}');
       sb.writeln();
 
       sb.writeln('impl<\'a> ${data.prefix}ItemLookup<\'a> for $className {');
       sb.writeln('${_indent}type Output = &\'a Self;');
       sb.writeln('${_indent}fn get_from_root(root: &\'a ${data.prefix}Root${data.postfix}, id: &str) -> Option<Self::Output> {');
-      sb.writeln('${_indent}${_indent}root.${lowerName}_by_id.get(id).map(|&idx| &root.tables.${table.id}[idx])');
+      sb.writeln('${_indent}${_indent}${lookupExpr()}');
       sb.writeln('${_indent}}');
       sb.writeln('}');
       sb.writeln();
@@ -824,24 +1052,29 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final accessors = <String>[];
 
       for (final field in model.cache.getAllFields(classEntity)) {
+        final escapedField = _escapeIdentifier(field.id);
         if (field.typeInfo.type == ClassFieldType.reference) {
-          final targetClass = model.cache.getEntity(field.typeInfo.classId!);
-          if (targetClass is ClassMetaEntity) {
-            final targetHasTable = model.cache.allDataTables.any((t) => t.classId == targetClass.id);
-            if (targetHasTable) {
-              final targetTypeName = '${data.prefix}${targetClass.id}${data.postfix}';
-              accessors.add('''${_indent}pub fn ${field.id}<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<&\'a $targetTypeName> {
-${_indent}${_indent}self.${field.id}.as_deref().and_then(|id| root.get::<$targetTypeName>(id))
+          final targetLookup = _getReferenceTargetLookup(model, data, field.typeInfo.classId!);
+          if (targetLookup != null) {
+            accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<${targetLookup.returnType}> {
+${_indent}${_indent}self.$escapedField.as_deref().and_then(|id| root.get::<${targetLookup.lookupType}>(id))
 ${_indent}}''');
-            } else {
-              final implementingTables = _getImplementingTableClasses(model, targetClass);
-              if (implementingTables.isNotEmpty) {
-                final targetRefName = '${data.prefix}${targetClass.id}Ref';
-                accessors.add('''${_indent}pub fn ${field.id}<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<$targetRefName<\'a>> {
-${_indent}${_indent}self.${field.id}.as_deref().and_then(|id| root.get::<$targetRefName<\'a>>(id))
+          }
+        } else if ((field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) &&
+            field.valueTypeInfo?.type == ClassFieldType.reference) {
+          final targetLookup = _getReferenceTargetLookup(model, data, field.valueTypeInfo!.classId!);
+          if (targetLookup != null) {
+            accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Vec<${targetLookup.returnType}> {
+${_indent}${_indent}self.$escapedField.iter().filter_map(|id| root.get::<${targetLookup.lookupType}>(id)).collect()
 ${_indent}}''');
-              }
-            }
+          }
+        } else if (field.typeInfo.type == ClassFieldType.dictionary && field.valueTypeInfo?.type == ClassFieldType.reference) {
+          final targetLookup = _getReferenceTargetLookup(model, data, field.valueTypeInfo!.classId!);
+          if (targetLookup != null) {
+            final keyType = _getSimpleRustType(model, data, field.keyTypeInfo!);
+            accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> std::collections::HashMap<$keyType, ${targetLookup.returnType}> {
+${_indent}${_indent}self.$escapedField.iter().filter_map(|(k, id)| root.get::<${targetLookup.lookupType}>(id).map(|v| (k.clone(), v))).collect()
+${_indent}}''');
           }
         }
       }
@@ -856,6 +1089,20 @@ ${_indent}}''');
       }
     }
     return sb.toString();
+  }
+
+  ({String lookupType, String returnType})? _getReferenceTargetLookup(DbModel model, GeneratorRust data, String targetClassId) {
+    final targetClass = model.cache.getEntity(targetClassId);
+    if (targetClass is! ClassMetaEntity) return null;
+    if (model.cache.allDataTables.any((t) => t.classId == targetClass.id)) {
+      final targetTypeName = '${data.prefix}${targetClass.id}${data.postfix}';
+      return (lookupType: targetTypeName, returnType: "&'a $targetTypeName");
+    }
+    if (_getImplementingTableClasses(model, targetClass).isNotEmpty) {
+      final targetRefName = "${data.prefix}${targetClass.id}Ref<'a>";
+      return (lookupType: targetRefName, returnType: targetRefName);
+    }
+    return null;
   }
 
   String _getPathByEnumOverloads(DbModel model, GeneratorRust data) {
@@ -948,6 +1195,7 @@ ${_indent}}''');
   }
 
   String _getRustGetterReturnValue(DbModel model, GeneratorRust data, ClassMetaFieldDescription field) {
+    final escapedField = _escapeIdentifier(field.id);
     switch (field.typeInfo.type) {
       case ClassFieldType.bool:
       case ClassFieldType.int:
@@ -965,22 +1213,22 @@ ${_indent}}''');
       case ClassFieldType.vector4Int:
       case ClassFieldType.rectangle:
       case ClassFieldType.rectangleInt:
-        return 'self.${field.id}';
+        return 'self.$escapedField';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
-        return '&self.${field.id}';
+        return '&self.$escapedField';
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(field.typeInfo.classId!);
         if (classEntity is ClassMetaEntityEnum) {
-          return 'self.${field.id}';
+          return 'self.$escapedField';
         }
-        return 'self.${field.id}.as_deref()';
+        return 'self.$escapedField.as_deref()';
       case ClassFieldType.list:
       case ClassFieldType.set:
       case ClassFieldType.listInline:
       case ClassFieldType.dictionary:
-        return '&self.${field.id}';
+        return '&self.$escapedField';
     }
   }
 
@@ -1000,9 +1248,7 @@ ${_indent}}''');
           ? ': ${validParents.map((i) => '${data.prefix}$i${data.postfix}').join(' + ')}'
           : '';
 
-      if (iface.description.trim().isNotEmpty) {
-        sb.writeln('/// ${iface.description.trim()}');
-      }
+      _writeDocComment(sb, iface.description);
       sb.writeln('pub trait $traitName$superTraitsStr {');
 
       final parentFieldIds = validParents
@@ -1013,7 +1259,7 @@ ${_indent}}''');
       for (final field in iface.fields) {
         if (!parentFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
-          sb.writeln('${_indent}fn ${field.id}(&self) -> $retType;');
+          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType;');
         }
       }
       sb.writeln('}');
@@ -1037,9 +1283,7 @@ ${_indent}}''');
       }
       final superTraitsStr = superTraits.isNotEmpty ? ': ${superTraits.join(' + ')}' : '';
 
-      if (classEntity.description.trim().isNotEmpty) {
-        sb.writeln('/// ${classEntity.description.trim()}');
-      }
+      _writeDocComment(sb, classEntity.description);
       sb.writeln('pub trait $traitName$superTraitsStr {');
 
       final inheritedFieldIds = <String>{};
@@ -1058,7 +1302,7 @@ ${_indent}}''');
       for (final field in classEntity.fields) {
         if (!inheritedFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
-          sb.writeln('${_indent}fn ${field.id}(&self) -> $retType;');
+          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType;');
         }
       }
       sb.writeln('}');
@@ -1090,7 +1334,7 @@ ${_indent}}''');
         if (!ownInheritedFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
           final retVal = _getRustGetterReturnValue(model, data, field);
-          sb.writeln('${_indent}fn ${field.id}(&self) -> $retType { $retVal }');
+          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
         }
       }
       sb.writeln('}');
@@ -1119,7 +1363,7 @@ ${_indent}}''');
           if (!parentInheritedFieldIds.contains(field.id)) {
             final retType = _getRustGetterReturnType(model, data, field);
             final retVal = _getRustGetterReturnValue(model, data, field);
-            sb.writeln('${_indent}fn ${field.id}(&self) -> $retType { $retVal }');
+            sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
           }
         }
         sb.writeln('}');
@@ -1144,7 +1388,7 @@ ${_indent}}''');
           if (!ifaceParentFieldIds.contains(field.id)) {
             final retType = _getRustGetterReturnType(model, data, field);
             final retVal = _getRustGetterReturnValue(model, data, field);
-            sb.writeln('${_indent}fn ${field.id}(&self) -> $retType { $retVal }');
+            sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
           }
         }
         sb.writeln('}');
@@ -1350,172 +1594,280 @@ impl {${_paramPrefix}}Root{${_paramPostfix}} {
         root.tables = tables;
 
 {${_paramIndexBuilders}}
+{${_paramListBuilders}}
         Some(root)
     }
 }
 // #endregion
 
 // #region Parsing Helper Functions
-fn parse_bool(val: Option<&serde_json::Value>) -> bool {
-    val.and_then(|v| {
-        v.as_bool().or_else(|| v.as_i64().map(|i| i == 1))
-    }).unwrap_or(false)
+fn parse_bool(val: Option<&serde_json::Value>, context: &mut ParserContext) -> bool {
+    match val {
+        None | Some(serde_json::Value::Null) => false,
+        Some(v) => v
+            .as_bool()
+            .or_else(|| v.as_i64().map(|i| i == 1))
+            .unwrap_or_else(|| {
+                context.log_error(format!("Failed to parse bool: {v}"));
+                false
+            }),
+    }
 }
 
-fn parse_i32(val: Option<&serde_json::Value>) -> i32 {
-    val.and_then(|v| {
-        if let Some(i) = v.as_i64() {
-            Some(i as i32)
-        } else if let Some(s) = v.as_str() {
-            s.parse::<i32>().ok()
-        } else {
-            None
+fn parse_i32(val: Option<&serde_json::Value>, context: &mut ParserContext) -> i32 {
+    match val {
+        None | Some(serde_json::Value::Null) => 0,
+        Some(v) => {
+            if let Some(i) = v.as_i64() {
+                i as i32
+            } else if let Some(s) = v.as_str() {
+                s.parse::<i32>().unwrap_or_else(|_| {
+                    context.log_error(format!("Failed to parse i32: {s}"));
+                    0
+                })
+            } else {
+                context.log_error(format!("Failed to parse i32: {v}"));
+                0
+            }
         }
-    }).unwrap_or(0)
+    }
 }
 
-fn parse_i64(val: Option<&serde_json::Value>) -> i64 {
-    val.and_then(|v| {
-        if let Some(i) = v.as_i64() {
-            Some(i)
-        } else if let Some(s) = v.as_str() {
-            s.parse::<i64>().ok()
-        } else {
-            None
+fn parse_i64(val: Option<&serde_json::Value>, context: &mut ParserContext) -> i64 {
+    match val {
+        None | Some(serde_json::Value::Null) => 0,
+        Some(v) => {
+            if let Some(i) = v.as_i64() {
+                i
+            } else if let Some(s) = v.as_str() {
+                s.parse::<i64>().unwrap_or_else(|_| {
+                    context.log_error(format!("Failed to parse i64: {s}"));
+                    0
+                })
+            } else {
+                context.log_error(format!("Failed to parse i64: {v}"));
+                0
+            }
         }
-    }).unwrap_or(0)
+    }
 }
 
-fn parse_f32(val: Option<&serde_json::Value>) -> f32 {
-    val.and_then(|v| {
-        if let Some(f) = v.as_f64() {
-            Some(f as f32)
-        } else if let Some(s) = v.as_str() {
-            s.parse::<f32>().ok()
-        } else {
-            None
+fn parse_f32(val: Option<&serde_json::Value>, context: &mut ParserContext) -> f32 {
+    match val {
+        None | Some(serde_json::Value::Null) => 0.0,
+        Some(v) => {
+            if let Some(f) = v.as_f64() {
+                f as f32
+            } else if let Some(s) = v.as_str() {
+                s.parse::<f32>().unwrap_or_else(|_| {
+                    context.log_error(format!("Failed to parse f32: {s}"));
+                    0.0
+                })
+            } else {
+                context.log_error(format!("Failed to parse f32: {v}"));
+                0.0
+            }
         }
-    }).unwrap_or(0.0)
+    }
 }
 
-fn parse_f64(val: Option<&serde_json::Value>) -> f64 {
-    val.and_then(|v| {
-        if let Some(f) = v.as_f64() {
-            Some(f)
-        } else if let Some(s) = v.as_str() {
-            s.parse::<f64>().ok()
-        } else {
-            None
+fn parse_f64(val: Option<&serde_json::Value>, context: &mut ParserContext) -> f64 {
+    match val {
+        None | Some(serde_json::Value::Null) => 0.0,
+        Some(v) => {
+            if let Some(f) = v.as_f64() {
+                f
+            } else if let Some(s) = v.as_str() {
+                s.parse::<f64>().unwrap_or_else(|_| {
+                    context.log_error(format!("Failed to parse f64: {s}"));
+                    0.0
+                })
+            } else {
+                context.log_error(format!("Failed to parse f64: {v}"));
+                0.0
+            }
         }
-    }).unwrap_or(0.0)
+    }
 }
 
 fn parse_string(val: Option<&serde_json::Value>) -> String {
     val.and_then(|v| v.as_str()).unwrap_or("").to_string()
 }
 
-fn parse_color(val: Option<&serde_json::Value>) -> Color {
-    Color::from_argb(parse_i64(val))
+fn parse_enum<T: std::str::FromStr + Default>(val: Option<&serde_json::Value>, type_name: &str, context: &mut ParserContext) -> T {
+    let s = parse_string(val);
+    if s.is_empty() {
+        T::default()
+    } else {
+        s.parse::<T>().unwrap_or_else(|_| {
+            context.log_error(format!("Unknown enum value '{s}' for {type_name}"));
+            T::default()
+        })
+    }
 }
 
-fn parse_vec2(val: Option<&serde_json::Value>) -> Vec2 {
+fn parse_color(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Color {
+    Color::from_argb(parse_i64(val, context))
+}
+
+fn parse_vec_part<T: std::str::FromStr + Default>(part: &str, context: &mut ParserContext, raw: &str) -> T {
+    part.parse::<T>().unwrap_or_else(|_| {
+        context.log_error(format!("Failed to parse component '{part}' in '{raw}'"));
+        T::default()
+    })
+}
+
+fn parse_vec2(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec2 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return Vec2::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 2 {
-        Vec2::new(parts[0].parse().unwrap_or(0.0), parts[1].parse().unwrap_or(0.0))
+        Vec2::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s))
     } else {
+        context.log_error(format!("Failed to parse Vec2: {s}"));
         Vec2::ZERO
     }
 }
 
-fn parse_ivec2(val: Option<&serde_json::Value>) -> IVec2 {
+fn parse_ivec2(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec2 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return IVec2::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 2 {
-        IVec2::new(parts[0].parse().unwrap_or(0), parts[1].parse().unwrap_or(0))
+        IVec2::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s))
     } else {
+        context.log_error(format!("Failed to parse IVec2: {s}"));
         IVec2::ZERO
     }
 }
 
-fn parse_vec3(val: Option<&serde_json::Value>) -> Vec3 {
+fn parse_vec3(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec3 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return Vec3::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 3 {
-        Vec3::new(parts[0].parse().unwrap_or(0.0), parts[1].parse().unwrap_or(0.0), parts[2].parse().unwrap_or(0.0))
+        Vec3::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s), parse_vec_part(parts[2], context, &s))
     } else {
+        context.log_error(format!("Failed to parse Vec3: {s}"));
         Vec3::ZERO
     }
 }
 
-fn parse_ivec3(val: Option<&serde_json::Value>) -> IVec3 {
+fn parse_ivec3(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec3 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return IVec3::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 3 {
-        IVec3::new(parts[0].parse().unwrap_or(0), parts[1].parse().unwrap_or(0), parts[2].parse().unwrap_or(0))
+        IVec3::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s), parse_vec_part(parts[2], context, &s))
     } else {
+        context.log_error(format!("Failed to parse IVec3: {s}"));
         IVec3::ZERO
     }
 }
 
-fn parse_vec4(val: Option<&serde_json::Value>) -> Vec4 {
+fn parse_vec4(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec4 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return Vec4::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 4 {
-        Vec4::new(parts[0].parse().unwrap_or(0.0), parts[1].parse().unwrap_or(0.0), parts[2].parse().unwrap_or(0.0), parts[3].parse().unwrap_or(0.0))
+        Vec4::new(
+            parse_vec_part(parts[0], context, &s),
+            parse_vec_part(parts[1], context, &s),
+            parse_vec_part(parts[2], context, &s),
+            parse_vec_part(parts[3], context, &s),
+        )
     } else {
+        context.log_error(format!("Failed to parse Vec4: {s}"));
         Vec4::ZERO
     }
 }
 
-fn parse_ivec4(val: Option<&serde_json::Value>) -> IVec4 {
+fn parse_ivec4(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec4 {
     let s = parse_string(val);
+    if s.is_empty() {
+        return IVec4::ZERO;
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 4 {
-        IVec4::new(parts[0].parse().unwrap_or(0), parts[1].parse().unwrap_or(0), parts[2].parse().unwrap_or(0), parts[3].parse().unwrap_or(0))
+        IVec4::new(
+            parse_vec_part(parts[0], context, &s),
+            parse_vec_part(parts[1], context, &s),
+            parse_vec_part(parts[2], context, &s),
+            parse_vec_part(parts[3], context, &s),
+        )
     } else {
+        context.log_error(format!("Failed to parse IVec4: {s}"));
         IVec4::ZERO
     }
 }
 
-fn parse_rect(val: Option<&serde_json::Value>) -> Rect {
+fn parse_rect(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Rect {
     let s = parse_string(val);
+    if s.is_empty() {
+        return Rect::from_corners(Vec2::ZERO, Vec2::ZERO);
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 4 {
-        let x: f32 = parts[0].parse().unwrap_or(0.0);
-        let y: f32 = parts[1].parse().unwrap_or(0.0);
-        let w: f32 = parts[2].parse().unwrap_or(0.0);
-        let h: f32 = parts[3].parse().unwrap_or(0.0);
+        let x: f32 = parse_vec_part(parts[0], context, &s);
+        let y: f32 = parse_vec_part(parts[1], context, &s);
+        let w: f32 = parse_vec_part(parts[2], context, &s);
+        let h: f32 = parse_vec_part(parts[3], context, &s);
         Rect::new(x, y, x + w, y + h)
     } else {
+        context.log_error(format!("Failed to parse Rect: {s}"));
         Rect::from_corners(Vec2::ZERO, Vec2::ZERO)
     }
 }
 
-fn parse_irect(val: Option<&serde_json::Value>) -> IRect {
+fn parse_irect(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IRect {
     let s = parse_string(val);
+    if s.is_empty() {
+        return IRect::from_corners(IVec2::ZERO, IVec2::ZERO);
+    }
     let parts: Vec<&str> = s.split(';').collect();
     if parts.len() >= 4 {
-        let x: i32 = parts[0].parse().unwrap_or(0);
-        let y: i32 = parts[1].parse().unwrap_or(0);
-        let w: i32 = parts[2].parse().unwrap_or(0);
-        let h: i32 = parts[3].parse().unwrap_or(0);
+        let x: i32 = parse_vec_part(parts[0], context, &s);
+        let y: i32 = parse_vec_part(parts[1], context, &s);
+        let w: i32 = parse_vec_part(parts[2], context, &s);
+        let h: i32 = parse_vec_part(parts[3], context, &s);
         IRect::new(x, y, x + w, y + h)
     } else {
+        context.log_error(format!("Failed to parse IRect: {s}"));
         IRect::from_corners(IVec2::ZERO, IVec2::ZERO)
     }
 }
 
-fn parse_vec<T, F: Fn(&serde_json::Value) -> T>(val: Option<&serde_json::Value>, parse_elem: F) -> Vec<T> {
-    val.and_then(|v| v.as_array())
-        .map(|arr| arr.iter().map(&parse_elem).collect())
-        .unwrap_or_default()
+fn parse_vec<T, F: Fn(&serde_json::Value, &mut ParserContext) -> T>(
+    val: Option<&serde_json::Value>,
+    context: &mut ParserContext,
+    parse_elem: F,
+) -> Vec<T> {
+    match val.and_then(|v| v.as_array()) {
+        Some(arr) => arr.iter().map(|v| parse_elem(v, context)).collect(),
+        None => Vec::new(),
+    }
 }
 
-fn parse_hash_map<T, F: Fn(&serde_json::Value) -> T>(val: Option<&serde_json::Value>, parse_elem: F) -> HashMap<String, T> {
-    val.and_then(|v| v.as_object())
-        .map(|obj| obj.iter().map(|(k, v)| (k.clone(), parse_elem(v))).collect())
-        .unwrap_or_default()
+fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut ParserContext) -> K, Fv: Fn(&serde_json::Value, &mut ParserContext) -> V>(
+    val: Option<&serde_json::Value>,
+    context: &mut ParserContext,
+    parse_key: Fk,
+    parse_val: Fv,
+) -> HashMap<K, V> {
+    match val.and_then(|v| v.as_object()) {
+        Some(obj) => obj.iter().map(|(k, v)| (parse_key(k, context), parse_val(v, context))).collect(),
+        None => HashMap::new(),
+    }
 }
 // #endregion
 ''';

@@ -12,6 +12,7 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_row.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/enum_value.dart';
@@ -485,6 +486,214 @@ void main() {
         additionalInfo,
       );
       expect(gdResult.success, isTrue, reason: gdResult.error);
+    }
+  });
+
+  test('Rust generator supports exportList for both classes and tables', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_export_list_test');
+    try {
+      final dbModel = DbModel();
+
+      final unitClass = ClassMetaEntity()
+        ..id = 'Unit'
+        ..classType = ClassType.referenceType
+        ..exportList = true
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'hp'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+        ];
+      dbModel.classes.add(unitClass);
+
+      final heroClass = ClassMetaEntity()
+        ..id = 'Hero'
+        ..parent = 'Unit'
+        ..classType = ClassType.referenceType
+        ..exportList = true
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'name'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+        ];
+      dbModel.classes.add(heroClass);
+
+      final heroesTableA = TableMetaEntity()
+        ..id = 'heroes_a'
+        ..classId = 'Hero'
+        ..exportList = true
+        ..rows = [
+          DataTableRow()..id = 'Knight',
+          DataTableRow()..id = 'Mage',
+        ];
+      dbModel.tables.add(heroesTableA);
+
+      final heroesTableB = TableMetaEntity()
+        ..id = 'heroes_b'
+        ..classId = 'Hero'
+        ..exportList = false
+        ..rows = [
+          DataTableRow()..id = 'Archer',
+        ];
+      dbModel.tables.add(heroesTableB);
+
+      dbModel.cache.invalidate();
+
+      final rustGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_root'
+        ..fileExtension = 'rs'
+        ..geometryClasses = 'bevy_math'
+        ..jsonSerializer = 'serde';
+
+      final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
+      final runner = GeneratorRustRunner();
+      final result = await runner.execute(tempDir.path, dbModel, rustGen, additionalInfo);
+      expect(result.success, isTrue, reason: result.error);
+
+      final code = File('${tempDir.path}/model_root.rs').readAsStringSync();
+
+      // Class exportList structs (Hero has direct tables, Unit has implementing tables via Hero)
+      expect(code.contains('pub struct ModelHeroClassItemsList {'), isTrue);
+      expect(code.contains('pub struct ModelUnitClassItemsList {'), isTrue);
+      // Both tables' rows appear in HeroClassItemsList (not overwritten by second table)
+      expect(code.contains('pub knight: Option<String>,'), isTrue);
+      expect(code.contains('pub mage: Option<String>,'), isTrue);
+      expect(code.contains('pub archer: Option<String>,'), isTrue);
+      // Reference accessors on class list structs
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelHero>"), isTrue);
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<ModelUnitRef<'a>>"), isTrue);
+
+      // Table exportList struct (only heroes_a has exportList = true)
+      expect(code.contains('pub struct Modelheroes_aTableItemsList {'), isTrue);
+      expect(code.contains('pub struct Modelheroes_bTableItemsList {'), isFalse);
+
+      // ItemsLists fields
+      expect(code.contains('pub unit: ModelUnitClassItemsList,'), isTrue);
+      expect(code.contains('pub hero: ModelHeroClassItemsList,'), isTrue);
+      expect(code.contains('pub heroes_a: Modelheroes_aTableItemsList,'), isTrue);
+
+      // Populated during parse_with_context
+      expect(code.contains('if root.hero_by_id.contains_key("Knight")'), isTrue);
+      expect(code.contains('root.lists.hero.knight = Some("Knight".to_string());'), isTrue);
+      expect(code.contains('root.lists.unit.knight = Some("Knight".to_string());'), isTrue);
+      expect(code.contains('if root.tables.heroes_a.iter().any(|item| item.id == "Knight")'), isTrue);
+      expect(code.contains('root.lists.heroes_a.knight = Some("Knight".to_string());'), isTrue);
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('Rust generator handles multi-table classes, non-string dict keys, multiline docs, keywords, collection ref accessors, and error logging', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_fixes_test');
+    try {
+      final dbModel = DbModel();
+
+      final enumEntity = ClassMetaEntityEnum()
+        ..id = 'Element'
+        ..description = 'Line one\nLine two'
+        ..values = [
+          EnumValue()..id = 'Fire',
+          EnumValue()..id = 'type',
+        ];
+      dbModel.classes.add(enumEntity);
+
+      final iface = ClassMetaEntity()
+        ..id = 'Named'
+        ..classType = ClassType.interface
+        ..description = 'Interface line 1\nInterface line 2'
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'match'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+        ];
+      dbModel.classes.add(iface);
+
+      final heroClass = ClassMetaEntity()
+        ..id = 'Hero'
+        ..classType = ClassType.referenceType
+        ..description = 'Hero line 1\nHero line 2'
+        ..interfaces = ['Named']
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'type'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+          ClassMetaFieldDescription()
+            ..id = 'self'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.bool),
+          ClassMetaFieldDescription()
+            ..id = 'scores_by_level'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.dictionary)
+            ..keyTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int)
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+          ClassMetaFieldDescription()
+            ..id = 'allies'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.list)
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'Hero'),
+          ClassMetaFieldDescription()
+            ..id = 'named_allies'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.dictionary)
+            ..keyTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'Element')
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'Hero'),
+        ];
+      dbModel.classes.add(heroClass);
+
+      final tableA = TableMetaEntity()
+        ..id = 'mod'
+        ..classId = 'Hero';
+      final tableB = TableMetaEntity()
+        ..id = 'heroes_b'
+        ..classId = 'Hero';
+      dbModel.tables.addAll([tableA, tableB]);
+      dbModel.cache.invalidate();
+
+      final rustGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_root'
+        ..fileExtension = 'rs'
+        ..geometryClasses = 'bevy_math'
+        ..jsonSerializer = 'serde';
+
+      final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
+      final runner = GeneratorRustRunner();
+      final result = await runner.execute(tempDir.path, dbModel, rustGen, additionalInfo);
+      expect(result.success, isTrue, reason: result.error);
+
+      final code = File('${tempDir.path}/model_root.rs').readAsStringSync();
+
+      // Multi-line doc comments
+      expect(code.contains('/// Line one\n/// Line two'), isTrue);
+      expect(code.contains('/// Interface line 1\n/// Interface line 2'), isTrue);
+      expect(code.contains('/// Hero line 1\n/// Hero line 2'), isTrue);
+
+      // Keyword escaping
+      expect(code.contains('r#type,'), isTrue);
+      expect(code.contains('pub r#type: i32,'), isTrue);
+      expect(code.contains('pub self_: bool,'), isTrue);
+      expect(code.contains('fn r#match(&self) -> &str;'), isTrue);
+      expect(code.contains('pub r#mod: Vec<ModelHero>,'), isTrue);
+
+      // Multi-table (usize, usize) index & Collection<Vec<&'a Self>>
+      expect(code.contains('hero_by_id: std::collections::HashMap<String, (usize, usize)>,'), isTrue);
+      expect(code.contains('root.hero_by_id.insert(item.id.clone(), (0, idx));'), isTrue);
+      expect(code.contains('root.hero_by_id.insert(item.id.clone(), (1, idx));'), isTrue);
+      expect(code.contains("type Output = Vec<&'a Self>;"), isTrue);
+      expect(code.contains('match table_idx { 0 => Some(&root.tables.r#mod[idx]), 1 => Some(&root.tables.heroes_b[idx]), _ => None, }'), isTrue);
+
+      // Non-string dictionary key parsing
+      expect(code.contains('k.parse::<i32>()'), isTrue);
+      expect(code.contains('ModelElement::from_str(k)'), isTrue);
+
+      // Collection reference accessors
+      expect(code.contains("pub fn allies<'a>(&self, root: &'a ModelRoot) -> Vec<&'a ModelHero>"), isTrue);
+      expect(code.contains("pub fn named_allies<'a>(&self, root: &'a ModelRoot) -> std::collections::HashMap<ModelElement, &'a ModelHero>"), isTrue);
+
+      // ParserContext error logging
+      expect(code.contains('context.log_error(format!("Failed to parse i32: {s}"))'), isTrue);
+      expect(code.contains('context.log_error(format!("Unknown enum value'), isTrue);
+    } finally {
+      tempDir.deleteSync(recursive: true);
     }
   });
 }

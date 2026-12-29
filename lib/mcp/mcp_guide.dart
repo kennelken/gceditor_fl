@@ -92,7 +92,7 @@ Configured by update_settings (`generators` replaces the whole list) and execute
 - `json` exports the data. The code generators export the classes and the parser of that json, so a project normally has the json generator plus one per language.
 - prefix/postfix are added to the generated class names: class `Item` becomes `ModelItem` by default.
 - The Java file must be named after its root class: prefix + "Root" + postfix, i.e. `ModelRoot` by default.
-- export_list of a class generates a list with all its items in every language, export_list of a table only in C# and Java.
+- export_list of a class generates a list with all its items in every language, export_list of a table in C#, Java, and Rust.
 - The "export" flag of a field is stored in the project, but the current generators ignore it.
 - GDScript does not support interfaces. Rust turns reference types into structs, GDScript turns value types into classes.
 - A file is rewritten only if its payload has changed.
