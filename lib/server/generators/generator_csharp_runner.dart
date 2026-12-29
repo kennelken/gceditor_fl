@@ -2127,16 +2127,29 @@ using Rectangle = System.Drawing.RectangleF;
             return default;
         }
 
+        private static string[] GetVectorParts(object value)
+        {
+            if (value == null)
+                return Array.Empty<string>();
+            if (value is System.Collections.IList list)
+            {
+                var result = new string[list.Count];
+                for (var i = 0; i < list.Count; i++)
+                    result[i] = Convert.ToString(list[i], CultureInfo.InvariantCulture) ?? "";
+                return result;
+            }
+            var s = ParseString(value);
+            return string.IsNullOrEmpty(s) ? Array.Empty<string>() : s.Split(';');
+        }
+
         private static Vector2 ParseVector2(object value, ParserContext context)
         {
-            var vector2 = ParseString(value);
-            if (string.IsNullOrEmpty(vector2))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector2.Split(';');
             if (parts.Length < 2)
             {
-                context?.LogError(\$"[ParseVector2] Failed to parse Vector2 from '{vector2}': expected 2 semicolon-separated components");
+                context?.LogError(\$"[ParseVector2] Failed to parse Vector2 from '{value}': expected 2 components");
                 return default;
             }
 
@@ -2149,21 +2162,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector2] Failed to parse Vector2 from '{vector2}': {ex.Message}");
+                context?.LogError(\$"[ParseVector2] Failed to parse Vector2 from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Vector2Int ParseVector2Int(object value, ParserContext context)
         {
-            var vector2Int = ParseString(value);
-            if (string.IsNullOrEmpty(vector2Int))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector2Int.Split(';');
             if (parts.Length < 2)
             {
-                context?.LogError(\$"[ParseVector2Int] Failed to parse Vector2Int from '{vector2Int}': expected 2 semicolon-separated components");
+                context?.LogError(\$"[ParseVector2Int] Failed to parse Vector2Int from '{value}': expected 2 components");
                 return default;
             }
 
@@ -2176,21 +2187,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector2Int] Failed to parse Vector2Int from '{vector2Int}': {ex.Message}");
+                context?.LogError(\$"[ParseVector2Int] Failed to parse Vector2Int from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Vector3 ParseVector3(object value, ParserContext context)
         {
-            var vector3 = ParseString(value);
-            if (string.IsNullOrEmpty(vector3))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector3.Split(';');
             if (parts.Length < 3)
             {
-                context?.LogError(\$"[ParseVector3] Failed to parse Vector3 from '{vector3}': expected 3 semicolon-separated components");
+                context?.LogError(\$"[ParseVector3] Failed to parse Vector3 from '{value}': expected 3 components");
                 return default;
             }
 
@@ -2204,21 +2213,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector3] Failed to parse Vector3 from '{vector3}': {ex.Message}");
+                context?.LogError(\$"[ParseVector3] Failed to parse Vector3 from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Vector3Int ParseVector3Int(object value, ParserContext context)
         {
-            var vector3Int = ParseString(value);
-            if (string.IsNullOrEmpty(vector3Int))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector3Int.Split(';');
             if (parts.Length < 3)
             {
-                context?.LogError(\$"[ParseVector3Int] Failed to parse Vector3Int from '{vector3Int}': expected 3 semicolon-separated components");
+                context?.LogError(\$"[ParseVector3Int] Failed to parse Vector3Int from '{value}': expected 3 components");
                 return default;
             }
 
@@ -2232,21 +2239,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector3Int] Failed to parse Vector3Int from '{vector3Int}': {ex.Message}");
+                context?.LogError(\$"[ParseVector3Int] Failed to parse Vector3Int from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Vector4 ParseVector4(object value, ParserContext context)
         {
-            var vector4 = ParseString(value);
-            if (string.IsNullOrEmpty(vector4))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector4.Split(';');
             if (parts.Length < 4)
             {
-                context?.LogError(\$"[ParseVector4] Failed to parse Vector4 from '{vector4}': expected 4 semicolon-separated components");
+                context?.LogError(\$"[ParseVector4] Failed to parse Vector4 from '{value}': expected 4 components");
                 return default;
             }
 
@@ -2261,21 +2266,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector4] Failed to parse Vector4 from '{vector4}': {ex.Message}");
+                context?.LogError(\$"[ParseVector4] Failed to parse Vector4 from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Vector4Int ParseVector4Int(object value, ParserContext context)
         {
-            var vector4Int = ParseString(value);
-            if (string.IsNullOrEmpty(vector4Int))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = vector4Int.Split(';');
             if (parts.Length < 4)
             {
-                context?.LogError(\$"[ParseVector4Int] Failed to parse Vector4Int from '{vector4Int}': expected 4 semicolon-separated components");
+                context?.LogError(\$"[ParseVector4Int] Failed to parse Vector4Int from '{value}': expected 4 components");
                 return default;
             }
 
@@ -2290,21 +2293,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseVector4Int] Failed to parse Vector4Int from '{vector4Int}': {ex.Message}");
+                context?.LogError(\$"[ParseVector4Int] Failed to parse Vector4Int from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static Rectangle ParseRectangle(object value, ParserContext context)
         {
-            var rectangle = ParseString(value);
-            if (string.IsNullOrEmpty(rectangle))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = rectangle.Split(';');
             if (parts.Length < 4)
             {
-                context?.LogError(\$"[ParseRectangle] Failed to parse Rectangle from '{rectangle}': expected 4 semicolon-separated components");
+                context?.LogError(\$"[ParseRectangle] Failed to parse Rectangle from '{value}': expected 4 components");
                 return default;
             }
 
@@ -2319,21 +2320,19 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseRectangle] Failed to parse Rectangle from '{rectangle}': {ex.Message}");
+                context?.LogError(\$"[ParseRectangle] Failed to parse Rectangle from '{value}': {ex.Message}");
                 return default;
             }
         }
 
         private static RectangleInt ParseRectangleInt(object value, ParserContext context)
         {
-            var rectangleInt = ParseString(value);
-            if (string.IsNullOrEmpty(rectangleInt))
+            var parts = GetVectorParts(value);
+            if (parts.Length == 0)
                 return default;
-
-            var parts = rectangleInt.Split(';');
             if (parts.Length < 4)
             {
-                context?.LogError(\$"[ParseRectangleInt] Failed to parse RectangleInt from '{rectangleInt}': expected 4 semicolon-separated components");
+                context?.LogError(\$"[ParseRectangleInt] Failed to parse RectangleInt from '{value}': expected 4 components");
                 return default;
             }
 
@@ -2348,7 +2347,7 @@ using Rectangle = System.Drawing.RectangleF;
             }
             catch (Exception ex)
             {
-                context?.LogError(\$"[ParseRectangleInt] Failed to parse RectangleInt from '{rectangleInt}': {ex.Message}");
+                context?.LogError(\$"[ParseRectangleInt] Failed to parse RectangleInt from '{value}': {ex.Message}");
                 return default;
             }
         }

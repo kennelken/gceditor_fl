@@ -629,12 +629,12 @@ void main() {
     }
   });
 
-  test('convertToSimpleFormat converts Vector2Int and other vectors to ;-separated string', () {
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2Int, 'x:10 y:20'), equals('10;20'));
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2Int, Vector2Int(10, 20)), equals('10;20'));
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2, 'x:1.5 y:2.5'), equals('1.5;2.5'));
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector3Int, 'x:1 y:2 z:3'), equals('1;2;3'));
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector4Int, 'x:1 y:2 z:3 w:4'), equals('1;2;3;4'));
-    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.rectangleInt, 'x:1 y:2 w:100 h:200'), equals('1;2;100;200'));
+  test('convertToSimpleFormat converts Vector2Int and other vectors to JSON arrays', () {
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2Int, 'x:10 y:20'), equals([10, 20]));
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2Int, Vector2Int(10, 20)), equals([10, 20]));
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector2, 'x:1.5 y:2.5'), equals([1.5, 2.5]));
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector3Int, 'x:1 y:2 z:3'), equals([1, 2, 3]));
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.vector4Int, 'x:1 y:2 z:3 w:4'), equals([1, 2, 3, 4]));
+    expect(DbModelUtils.convertToSimpleFormat(ClassFieldType.rectangleInt, 'x:1 y:2 w:100 h:200'), equals([1, 2, 100, 200]));
   });
 }

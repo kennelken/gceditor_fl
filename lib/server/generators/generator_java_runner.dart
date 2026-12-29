@@ -1770,178 +1770,163 @@ class RectangleInt {
             }
         }
 
-        private static Vector2 ParseVector2(Object value, ParserContext context)
+        private static String[] GetVectorParts(Object value)
         {
             if (value == null)
-                return null;
+                return new String[0];
+            if (value instanceof java.util.List<?> list)
+            {
+                var result = new String[list.size()];
+                for (var i = 0; i < list.size(); i++)
+                    result[i] = String.valueOf(list.get(i));
+                return result;
+            }
             var valueString = value.toString();
             if (valueString == null || valueString.isEmpty())
-                return null;
+                return new String[0];
+            return valueString.split(";");
+        }
 
-            var parts = valueString.split(";");
+        private static Vector2 ParseVector2(Object value, ParserContext context)
+        {
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
+                return null;
             if (parts.length < 2) {
-                if (context != null) context.logError("[ParseVector2] Failed to parse Vector2 from '" + valueString + "': expected 2 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector2] Failed to parse Vector2 from '" + value + "': expected 2 components");
                 return null;
             }
 
             try {
                 return new Vector2(Float.parseFloat(parts[0]), Float.parseFloat(parts[1]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector2] Failed to parse Vector2 from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector2] Failed to parse Vector2 from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Vector2Int ParseVector2Int(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 2) {
-                if (context != null) context.logError("[ParseVector2Int] Failed to parse Vector2Int from '" + valueString + "': expected 2 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector2Int] Failed to parse Vector2Int from '" + value + "': expected 2 components");
                 return null;
             }
 
             try {
                 return new Vector2Int(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector2Int] Failed to parse Vector2Int from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector2Int] Failed to parse Vector2Int from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Vector3 ParseVector3(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 3) {
-                if (context != null) context.logError("[ParseVector3] Failed to parse Vector3 from '" + valueString + "': expected 3 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector3] Failed to parse Vector3 from '" + value + "': expected 3 components");
                 return null;
             }
 
             try {
                 return new Vector3(Float.parseFloat(parts[0]), Float.parseFloat(parts[1]), Float.parseFloat(parts[2]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector3] Failed to parse Vector3 from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector3] Failed to parse Vector3 from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Vector3Int ParseVector3Int(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 3) {
-                if (context != null) context.logError("[ParseVector3Int] Failed to parse Vector3Int from '" + valueString + "': expected 3 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector3Int] Failed to parse Vector3Int from '" + value + "': expected 3 components");
                 return null;
             }
 
             try {
                 return new Vector3Int(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector3Int] Failed to parse Vector3Int from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector3Int] Failed to parse Vector3Int from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Vector4 ParseVector4(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 4) {
-                if (context != null) context.logError("[ParseVector4] Failed to parse Vector4 from '" + valueString + "': expected 4 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector4] Failed to parse Vector4 from '" + value + "': expected 4 components");
                 return null;
             }
 
             try {
                 return new Vector4(Float.parseFloat(parts[0]), Float.parseFloat(parts[1]), Float.parseFloat(parts[2]), Float.parseFloat(parts[3]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector4] Failed to parse Vector4 from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector4] Failed to parse Vector4 from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Vector4Int ParseVector4Int(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 4) {
-                if (context != null) context.logError("[ParseVector4Int] Failed to parse Vector4Int from '" + valueString + "': expected 4 semicolon-separated components");
+                if (context != null) context.logError("[ParseVector4Int] Failed to parse Vector4Int from '" + value + "': expected 4 components");
                 return null;
             }
 
             try {
                 return new Vector4Int(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), Integer.parseInt(parts[3]));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseVector4Int] Failed to parse Vector4Int from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseVector4Int] Failed to parse Vector4Int from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static Rectangle ParseRectangle(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 4) {
-                if (context != null) context.logError("[ParseRectangle] Failed to parse Rectangle from '" + valueString + "': expected 4 semicolon-separated components");
+                if (context != null) context.logError("[ParseRectangle] Failed to parse Rectangle from '" + value + "': expected 4 components");
                 return null;
             }
 
             try {
                 return new Rectangle(new Vector2(Float.parseFloat(parts[0]), Float.parseFloat(parts[1])), new Vector2(Float.parseFloat(parts[2]), Float.parseFloat(parts[3])));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseRectangle] Failed to parse Rectangle from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseRectangle] Failed to parse Rectangle from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }
 
         private static RectangleInt ParseRectangleInt(Object value, ParserContext context)
         {
-            if (value == null)
+            var parts = GetVectorParts(value);
+            if (parts.length == 0)
                 return null;
-            var valueString = value.toString();
-            if (valueString == null || valueString.isEmpty())
-                return null;
-
-            var parts = valueString.split(";");
             if (parts.length < 4) {
-                if (context != null) context.logError("[ParseRectangleInt] Failed to parse RectangleInt from '" + valueString + "': expected 4 semicolon-separated components");
+                if (context != null) context.logError("[ParseRectangleInt] Failed to parse RectangleInt from '" + value + "': expected 4 components");
                 return null;
             }
 
             try {
                 return new RectangleInt(new Vector2Int(Integer.parseInt(parts[0]), Integer.parseInt(parts[1])), new Vector2Int(Integer.parseInt(parts[2]), Integer.parseInt(parts[3])));
             } catch (Exception ex) {
-                if (context != null) context.logError("[ParseRectangleInt] Failed to parse RectangleInt from '" + valueString + "': " + ex.getMessage());
+                if (context != null) context.logError("[ParseRectangleInt] Failed to parse RectangleInt from '" + value + "': " + ex.getMessage());
                 return null;
             }
         }

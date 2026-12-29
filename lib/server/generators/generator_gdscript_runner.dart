@@ -1080,83 +1080,85 @@ static func _parse_color(val: Variant, context: ParserContext) -> Color:
 	var b = (argb & 0xFF) / 255.0
 	return Color(r, g, b, a)
 
-static func _parse_vector2(val: Variant, context: ParserContext) -> Vector2:
+static func _get_vector_parts(val: Variant) -> Array:
+	if val == null:
+		return []
+	if val is Array:
+		return val
 	var str_val = _parse_string(val)
 	if str_val.is_empty():
+		return []
+	return Array(str_val.split(";"))
+
+static func _parse_vector2(val: Variant, context: ParserContext) -> Vector2:
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector2.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 2:
-		context.log_error("Failed to parse Vector2 from '%s'" % str_val)
+		context.log_error("Failed to parse Vector2 from '%s'" % str(val))
 		return Vector2.ZERO
 	return Vector2(float(parts[0]), float(parts[1]))
 
 static func _parse_vector2i(val: Variant, context: ParserContext) -> Vector2i:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector2i.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 2:
-		context.log_error("Failed to parse Vector2i from '%s'" % str_val)
+		context.log_error("Failed to parse Vector2i from '%s'" % str(val))
 		return Vector2i.ZERO
 	return Vector2i(int(parts[0]), int(parts[1]))
 
 static func _parse_vector3(val: Variant, context: ParserContext) -> Vector3:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector3.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 3:
-		context.log_error("Failed to parse Vector3 from '%s'" % str_val)
+		context.log_error("Failed to parse Vector3 from '%s'" % str(val))
 		return Vector3.ZERO
 	return Vector3(float(parts[0]), float(parts[1]), float(parts[2]))
 
 static func _parse_vector3i(val: Variant, context: ParserContext) -> Vector3i:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector3i.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 3:
-		context.log_error("Failed to parse Vector3i from '%s'" % str_val)
+		context.log_error("Failed to parse Vector3i from '%s'" % str(val))
 		return Vector3i.ZERO
 	return Vector3i(int(parts[0]), int(parts[1]), int(parts[2]))
 
 static func _parse_vector4(val: Variant, context: ParserContext) -> Vector4:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector4.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 4:
-		context.log_error("Failed to parse Vector4 from '%s'" % str_val)
+		context.log_error("Failed to parse Vector4 from '%s'" % str(val))
 		return Vector4.ZERO
 	return Vector4(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
 
 static func _parse_vector4i(val: Variant, context: ParserContext) -> Vector4i:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Vector4i.ZERO
-	var parts = str_val.split(";")
 	if parts.size() < 4:
-		context.log_error("Failed to parse Vector4i from '%s'" % str_val)
+		context.log_error("Failed to parse Vector4i from '%s'" % str(val))
 		return Vector4i.ZERO
 	return Vector4i(int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3]))
 
 static func _parse_rect2(val: Variant, context: ParserContext) -> Rect2:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Rect2()
-	var parts = str_val.split(";")
 	if parts.size() < 4:
-		context.log_error("Failed to parse Rect2 from '%s'" % str_val)
+		context.log_error("Failed to parse Rect2 from '%s'" % str(val))
 		return Rect2()
 	return Rect2(float(parts[0]), float(parts[1]), float(parts[2]), float(parts[3]))
 
 static func _parse_rect2i(val: Variant, context: ParserContext) -> Rect2i:
-	var str_val = _parse_string(val)
-	if str_val.is_empty():
+	var parts = _get_vector_parts(val)
+	if parts.is_empty():
 		return Rect2i()
-	var parts = str_val.split(";")
 	if parts.size() < 4:
-		context.log_error("Failed to parse Rect2i from '%s'" % str_val)
+		context.log_error("Failed to parse Rect2i from '%s'" % str(val))
 		return Rect2i()
 	return Rect2i(int(parts[0]), int(parts[1]), int(parts[2]), int(parts[3]))
 

@@ -253,7 +253,9 @@ void main() {
       expect(code.contains('use serde::{Deserialize, Serialize};'), isTrue);
       expect(code.contains('pub struct ModelHero {'), isTrue);
       expect(code.contains('pub struct ModelStatMod {'), isTrue);
-      expect(code.contains('pub target: Option<String>'), isTrue);
+      expect(code.contains('pub struct ModelHeroId {'), isTrue);
+      expect(code.contains('pub enum ModelUnitId {'), isTrue);
+      expect(code.contains('pub target: Option<ModelHeroId>'), isTrue);
       expect(code.contains('pub pos: Vec2'), isTrue);
       expect(code.contains('pub fn target<\'a>(&self, root: &\'a ModelRoot) -> Option<&\'a ModelHero>'), isTrue);
       expect(code.contains('pub trait ModelCharacter {'), isTrue);
@@ -750,6 +752,7 @@ void main() {
       expect(code.contains('use glam::{IVec2, IVec3, IVec4, Vec2, Vec3, Vec4};'), isTrue);
       expect(code.contains('use serde'), isFalse);
       expect(code.contains('use fory::{ForyEnum, ForyStruct};'), isTrue);
+      expect(code.contains('pub fn register_model_types(fory: &mut fory::Fory, base_id: u32) -> Result<(), fory::Error>'), isTrue);
       expect(code.contains('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ForyEnum)]'), isTrue);
       expect(code.contains('#[derive(Clone, Debug, Default, PartialEq, ForyStruct)]'), isTrue);
       expect(code.contains('pub struct Rect {'), isTrue);
@@ -808,7 +811,8 @@ void main() {
       expect(foryCode.contains('pub struct Rect {'), isTrue);
       expect(foryCode.contains('pub base_price1947: i32,'), isTrue);
       expect(foryCode.contains('pub display_name: String,'), isTrue);
-      expect(foryCode.contains('pub required_research: Option<String>,'), isTrue);
+      expect(foryCode.contains('pub required_research: Option<ModelInventoryItemId>,'), isTrue);
+      expect(foryCode.contains('fn parse_f32_parts<const N: usize>'), isTrue);
       expect(foryCode.contains('#[serde(rename'), isFalse);
       expect(foryCode.contains('row_map.get("BasePrice1947")'), isTrue);
       expect(foryCode.contains("pub fn required_research<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelInventoryItem>"), isTrue);

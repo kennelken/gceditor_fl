@@ -39,6 +39,10 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
   static const _paramSerializerImports = 'serializerImports';
   static const _paramColorDerive = 'colorDerive';
   static const _paramGeometryFallbackStructs = 'geometryFallbackStructs';
+  static const _paramTypedIds = 'typedIds';
+  static const _paramTypedIdLookupImpls = 'typedIdLookupImpls';
+  static const _paramPendingIdResolvers = 'pendingIdResolvers';
+  static const _paramRegisterModelTypes = 'registerModelTypes';
 
   @override
   Future<GeneratorResult> execute(String outputFolder, DbModel model, GeneratorRust data, GeneratorAdditionalInformation additionalInfo) async {
@@ -64,8 +68,12 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramTraits: _getTraits(model, data),
         _paramGeometryImports: _getGeometryImports(data),
         _paramSerializerImports: _getSerializerImports(data),
-        _paramColorDerive: _structDerive(data, copy: true),
+        _paramColorDerive: _idStructDerive(data, copy: true),
         _paramGeometryFallbackStructs: _getGeometryFallbackStructs(data),
+        _paramTypedIds: _getTypedIds(model, data),
+        _paramTypedIdLookupImpls: _getTypedIdLookupImpls(model, data),
+        _paramPendingIdResolvers: _getPendingIdResolvers(model, data),
+        _paramRegisterModelTypes: _getRegisterModelTypes(model, data),
       });
 
       final previousResult = await readFromFile(
@@ -163,15 +171,32 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     return '#[derive(${derives.join(', ')})]';
   }
 
-  String _structDerive(GeneratorRust data, {bool copy = false}) {
+  String _structDerive(GeneratorRust data, {bool copy = false, bool eqHash = false}) {
     final derives = [
       'Clone',
       if (copy) 'Copy',
       'Debug',
       'Default',
       'PartialEq',
+      if (eqHash) ...['Eq', 'Hash'],
       if (data.useSerde) ...['Serialize', 'Deserialize'],
       if (data.useFory) 'ForyStruct',
+    ];
+    return '#[derive(${derives.join(', ')})]';
+  }
+
+  String _idStructDerive(GeneratorRust data, {bool copy = true}) =>
+      _structDerive(data, copy: copy, eqHash: false);
+
+  String _unionDerive(GeneratorRust data) {
+    final derives = [
+      'Clone',
+      'Copy',
+      'Debug',
+      'PartialEq',
+      'Eq',
+      'Hash',
+      if (data.useSerde) ...['Serialize', 'Deserialize'],
     ];
     return '#[derive(${derives.join(', ')})]';
   }
@@ -431,6 +456,219 @@ impl ${pair.$1} {
     return sb.toString();
   }
 
+  String? _getTypedIdType(DbModel model, GeneratorRust data, String targetClassId) {
+    final targetClass = model.cache.getEntity(targetClassId);
+    if (targetClass is! ClassMetaEntity ||
+        targetClass.classType == ClassType.valueType ||
+        targetClass.classType == ClassType.undefined) {
+      return null;
+    }
+    if (model.cache.allDataTables.any((t) => t.classId == targetClass.id) ||
+        _getImplementingTableClasses(model, targetClass).isNotEmpty) {
+      return '${data.prefix}${targetClass.id}${data.postfix}Id';
+    }
+    return null;
+  }
+
+  String _getTypedIds(DbModel model, GeneratorRust data) {
+    final sb = StringBuffer();
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
+        continue;
+      }
+      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final tables = model.cache.allDataTables.where((t) => t.classId == classEntity.id).toList();
+      if (tables.isNotEmpty) {
+        final className = '${data.prefix}${classEntity.id}${data.postfix}';
+        sb.writeln(_structDerive(data, copy: true, eqHash: true));
+        if (tables.length == 1) {
+          sb.writeln('pub struct $idName {');
+          sb.writeln('${_indent}pub index: u32,');
+          sb.writeln('}');
+          sb.writeln();
+          sb.writeln('impl $idName {');
+          sb.writeln('${_indent}pub const fn new(index: u32) -> Self { Self { index } }');
+          sb.writeln('${_indent}pub fn get<\'a>(self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<&\'a $className> {');
+          sb.writeln('${_indent}${_indent}root.tables.${_rustFieldName(tables[0].id)}.get(self.index as usize)');
+          sb.writeln('${_indent}}');
+          sb.writeln('}');
+          sb.writeln();
+        } else {
+          sb.writeln('pub struct $idName {');
+          sb.writeln('${_indent}pub table_idx: u16,');
+          sb.writeln('${_indent}pub row_idx: u32,');
+          sb.writeln('}');
+          sb.writeln();
+          sb.writeln('impl $idName {');
+          sb.writeln('${_indent}pub const fn new(table_idx: u16, row_idx: u32) -> Self { Self { table_idx, row_idx } }');
+          sb.writeln('${_indent}pub fn get<\'a>(self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<&\'a $className> {');
+          sb.writeln('${_indent}${_indent}match self.table_idx {');
+          for (var ti = 0; ti < tables.length; ti++) {
+            sb.writeln('${_indent}${_indent}${_indent}$ti => root.tables.${_rustFieldName(tables[ti].id)}.get(self.row_idx as usize),');
+          }
+          sb.writeln('${_indent}${_indent}${_indent}_ => None,');
+          sb.writeln('${_indent}${_indent}}');
+          sb.writeln('${_indent}}');
+          sb.writeln('}');
+          sb.writeln();
+        }
+      } else {
+        final implementingTables = _getImplementingTableClasses(model, classEntity);
+        if (implementingTables.isEmpty) continue;
+        final refName = '${data.prefix}${classEntity.id}Ref';
+        sb.writeln(_unionDerive(data));
+        sb.writeln('pub enum $idName {');
+        for (final tc in implementingTables) {
+          final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+          sb.writeln('${_indent}${tc.id}($tcIdName),');
+        }
+        sb.writeln('}');
+        sb.writeln();
+        sb.writeln('impl $idName {');
+        sb.writeln('${_indent}pub fn get<\'a>(self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<$refName<\'a>> {');
+        sb.writeln('${_indent}${_indent}match self {');
+        for (final tc in implementingTables) {
+          sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(id) => id.get(root).map($refName::${tc.id}),');
+        }
+        sb.writeln('${_indent}${_indent}}');
+        sb.writeln('${_indent}}');
+        sb.writeln('}');
+        sb.writeln();
+        if (data.useFory) {
+          sb.writeln('impl fory::Serializer for $idName {');
+          sb.writeln('${_indent}type Target = Self;');
+          sb.writeln('${_indent}fn write_data(value: &Self::Target, context: &mut fory::WriteContext) -> Result<(), fory::Error> {');
+          sb.writeln('${_indent}${_indent}match value {');
+          for (var vi = 0; vi < implementingTables.length; vi++) {
+            final tc = implementingTables[vi];
+            final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+            sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(id) => {');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}<u16 as fory::Serializer>::write_data(&$vi, context)?;');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}<$tcIdName as fory::Serializer>::write_data(id, context)');
+            sb.writeln('${_indent}${_indent}${_indent}}');
+          }
+          sb.writeln('${_indent}${_indent}}');
+          sb.writeln('${_indent}}');
+          sb.writeln('${_indent}fn read_data(context: &mut fory::ReadContext) -> Result<Self::Target, fory::Error> {');
+          sb.writeln('${_indent}${_indent}let tag = <u16 as fory::Serializer>::read_data(context)?;');
+          sb.writeln('${_indent}${_indent}match tag {');
+          for (var vi = 0; vi < implementingTables.length; vi++) {
+            final tc = implementingTables[vi];
+            final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+            sb.writeln('${_indent}${_indent}${_indent}$vi => Ok(Self::${tc.id}(<$tcIdName as fory::Serializer>::read_data(context)?)),');
+          }
+          sb.writeln('${_indent}${_indent}${_indent}_ => Err(fory::Error::invalid_data(format!("Unknown $idName tag: {tag}"))),');
+          sb.writeln('${_indent}${_indent}}');
+          sb.writeln('${_indent}}');
+          sb.writeln('}');
+          sb.writeln();
+        }
+      }
+    }
+    return sb.toString();
+  }
+
+  String _getTypedIdLookupImpls(DbModel model, GeneratorRust data) {
+    final sb = StringBuffer();
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
+        continue;
+      }
+      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final tables = model.cache.allDataTables.where((t) => t.classId == classEntity.id).toList();
+      if (tables.isNotEmpty) {
+        final className = '${data.prefix}${classEntity.id}${data.postfix}';
+        sb.writeln('impl<\'a> ${data.prefix}TypedIdLookup<\'a> for $idName {');
+        sb.writeln('${_indent}type Output = &\'a $className;');
+        sb.writeln('${_indent}fn get_from_root_by_id(root: &\'a ${data.prefix}Root${data.postfix}, id: Self) -> Option<Self::Output> {');
+        sb.writeln('${_indent}${_indent}id.get(root)');
+        sb.writeln('${_indent}}');
+        sb.writeln('}');
+        sb.writeln();
+      } else {
+        final implementingTables = _getImplementingTableClasses(model, classEntity);
+        if (implementingTables.isEmpty) continue;
+        final refName = '${data.prefix}${classEntity.id}Ref';
+        sb.writeln('impl<\'a> ${data.prefix}TypedIdLookup<\'a> for $idName {');
+        sb.writeln('${_indent}type Output = $refName<\'a>;');
+        sb.writeln('${_indent}fn get_from_root_by_id(root: &\'a ${data.prefix}Root${data.postfix}, id: Self) -> Option<Self::Output> {');
+        sb.writeln('${_indent}${_indent}id.get(root)');
+        sb.writeln('${_indent}}');
+        sb.writeln('}');
+        sb.writeln();
+      }
+    }
+    return sb.toString();
+  }
+
+  String _getRegisterModelTypes(DbModel model, GeneratorRust data) {
+    if (!data.useFory) return '';
+    final sb = StringBuffer();
+    sb.writeln('pub fn register_model_types(fory: &mut fory::Fory, base_id: u32) -> Result<(), fory::Error> {');
+    sb.writeln('${_indent}let mut id = base_id;');
+    void reg(String typeName) {
+      sb.writeln('${_indent}fory.register::<$typeName>(id)?; id += 1;');
+    }
+    void regSer(String typeName) {
+      sb.writeln('${_indent}fory.register_serializer::<$typeName>(id)?; id += 1;');
+    }
+
+    reg('Color');
+    if (!data.useBevyMath) {
+      if (!data.useGlam) {
+        for (final t in ['Vec2', 'IVec2', 'Vec3', 'IVec3', 'Vec4', 'IVec4']) {
+          reg(t);
+        }
+      }
+      reg('Rect');
+      reg('IRect');
+    }
+    if (data.useBevyMath || data.useGlam) {
+      for (final t in ['Vec2Fory', 'IVec2Fory', 'Vec3Fory', 'IVec3Fory', 'IVec4Fory']) {
+        reg(t);
+      }
+      regSer('Vec4Fory');
+      if (data.useBevyMath) {
+        reg('RectFory');
+        reg('IRectFory');
+      }
+    }
+
+    for (final enumEntity in model.cache.allEnums) {
+      reg('${data.prefix}${enumEntity.id}${data.postfix}');
+    }
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) continue;
+      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final hasDirectTable = model.cache.allDataTables.any((t) => t.classId == classEntity.id);
+      if (hasDirectTable) {
+        reg(idName);
+      } else if (_getImplementingTableClasses(model, classEntity).isNotEmpty) {
+        regSer(idName);
+      }
+    }
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.interface) continue;
+      reg('${data.prefix}${classEntity.id}${data.postfix}');
+    }
+    reg('TablesList');
+    for (final classEntity in model.cache.allClasses) {
+      if (classEntity.exportList == true) {
+        reg('${data.prefix}${classEntity.id}${data.postfix}ClassItemsList');
+      }
+    }
+    for (final tableEntity in model.cache.allDataTables) {
+      if (tableEntity.exportList == true) {
+        reg('${data.prefix}${tableEntity.id}${data.postfix}TableItemsList');
+      }
+    }
+    reg('ItemsLists');
+    sb.writeln('${_indent}let _ = id;');
+    sb.writeln('${_indent}Ok(())');
+    sb.writeln('}');
+    return sb.toString();
+  }
+
   String _getStructs(DbModel model, GeneratorRust data) {
     final items = <String>[];
     for (final classEntity in model.cache.allClasses) {
@@ -510,7 +748,8 @@ impl ${pair.$1} {
         if (classEntity is ClassMetaEntityEnum) {
           return '${data.prefix}${classEntity.id}${data.postfix}';
         }
-        return 'Option<String>';
+        final idType = _getTypedIdType(model, data, field.typeInfo.classId!);
+        return idType != null ? 'Option<$idType>' : 'Option<String>';
       case ClassFieldType.list:
       case ClassFieldType.set:
         final elemType = _getSimpleRustType(model, data, field.valueTypeInfo!);
@@ -566,7 +805,7 @@ impl ${pair.$1} {
         if (classEntity is ClassMetaEntityEnum) {
           return '${data.prefix}${classEntity.id}${data.postfix}';
         }
-        return 'String';
+        return _getTypedIdType(model, data, type.classId!) ?? 'String';
       default:
         return 'String';
     }
@@ -1048,12 +1287,73 @@ impl ${pair.$1} {
     return sb.toString();
   }
 
+  bool _isTypedIdTypeInfo(DbModel model, GeneratorRust data, ClassFieldDescriptionDataInfo? typeInfo) =>
+      typeInfo != null && typeInfo.type == ClassFieldType.reference && _getTypedIdType(model, data, typeInfo.classId!) != null;
+
+  String _resolveTypedIdExpr(DbModel model, GeneratorRust data, String targetClassId, String idVar) {
+    final tables = model.cache.allDataTables.where((t) => t.classId == targetClassId).toList();
+    final idType = '${data.prefix}$targetClassId${data.postfix}Id';
+    if (tables.isNotEmpty) {
+      final lower = targetClassId.toLowerCase();
+      if (tables.length == 1) {
+        return 'root.${lower}_by_id.get($idVar.as_str()).map(|&(_, idx)| $idType::new(idx as u32))';
+      }
+      return 'root.${lower}_by_id.get($idVar.as_str()).map(|&(ti, idx)| $idType::new(ti as u16, idx as u32))';
+    }
+    final implementing = _getImplementingTableClasses(model, model.cache.getEntity(targetClassId) as ClassMetaEntity);
+    if (implementing.isEmpty) return 'None::<String>';
+    final parts = <String>[];
+    for (var i = 0; i < implementing.length; i++) {
+      final tc = implementing[i];
+      final tcLower = tc.id.toLowerCase();
+      final tcIdType = '${data.prefix}${tc.id}${data.postfix}Id';
+      final tcTables = model.cache.allDataTables.where((t) => t.classId == tc.id).length;
+      final ctor = tcTables == 1 ? '$tcIdType::new(idx as u32)' : '$tcIdType::new(ti as u16, idx as u32)';
+      final cond = i == 0 ? 'if' : 'else if';
+      parts.add('$cond let Some(&(ti, idx)) = root.${tcLower}_by_id.get($idVar.as_str()) { let _ = ti; Some($idType::${tc.id}($ctor)) }');
+    }
+    parts.add('else { None }');
+    return parts.join(' ');
+  }
+
   String _getTableParsers(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
-    for (final table in model.cache.allDataTables) {
+    final allTables = model.cache.allDataTables.toList();
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
       final className = '${data.prefix}${table.classId}${data.postfix}';
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
       if (classEntity == null) continue;
+      final tableField = _rustFieldName(table.id);
+      final allFields = model.cache.getAllFields(classEntity);
+
+      for (var fi = 0; fi < allFields.length; fi++) {
+        final field = allFields[fi];
+        if (_isTypedIdTypeInfo(model, data, field.typeInfo)) {
+          sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f$fi: Vec<(usize, String)> = Vec::new();');
+        } else if ((field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) &&
+            _isTypedIdTypeInfo(model, data, field.valueTypeInfo)) {
+          sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f$fi: Vec<(usize, Vec<String>)> = Vec::new();');
+        } else if (field.typeInfo.type == ClassFieldType.dictionary &&
+            (_isTypedIdTypeInfo(model, data, field.keyTypeInfo) || _isTypedIdTypeInfo(model, data, field.valueTypeInfo))) {
+          sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f$fi: Vec<(usize, serde_json::Map<String, serde_json::Value>)> = Vec::new();');
+        } else if (field.typeInfo.type == ClassFieldType.listInline) {
+          final inlineEntity = model.cache.getEntity(field.valueTypeInfo!.classId!) as ClassMetaEntity?;
+          final inlineFields = inlineEntity != null ? model.cache.getAllFields(inlineEntity) : <ClassMetaFieldDescription>[];
+          for (var sfi = 0; sfi < inlineFields.length; sfi++) {
+            final sf = inlineFields[sfi];
+            if (_isTypedIdTypeInfo(model, data, sf.typeInfo)) {
+              sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f${fi}_sf$sfi: Vec<(usize, usize, String)> = Vec::new();');
+            } else if ((sf.typeInfo.type == ClassFieldType.list || sf.typeInfo.type == ClassFieldType.set) &&
+                _isTypedIdTypeInfo(model, data, sf.valueTypeInfo)) {
+              sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f${fi}_sf$sfi: Vec<(usize, usize, Vec<String>)> = Vec::new();');
+            } else if (sf.typeInfo.type == ClassFieldType.dictionary &&
+                (_isTypedIdTypeInfo(model, data, sf.keyTypeInfo) || _isTypedIdTypeInfo(model, data, sf.valueTypeInfo))) {
+              sb.writeln('${_indent}${_indent}let mut pending_t${ti}_f${fi}_sf$sfi: Vec<(usize, usize, serde_json::Map<String, serde_json::Value>)> = Vec::new();');
+            }
+          }
+        }
+      }
 
       sb.writeln('${_indent}${_indent}if let Some(list) = tables_val.get("${table.id}").and_then(|v| v.as_array()) {');
       sb.writeln('${_indent}${_indent}${_indent}for (row_idx, row_val) in list.iter().enumerate() {');
@@ -1064,17 +1364,179 @@ impl ${pair.$1} {
       sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}id: id.clone(),');
       sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}is_global,');
 
-      final allFields = model.cache.getAllFields(classEntity);
       for (final field in allFields) {
         final parseExpr = _getFieldParseExpr(model, data, field, mapVar: 'row_map');
         sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_rustFieldName(field.id)}: $parseExpr,');
       }
 
       sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}};');
-      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.${_rustFieldName(table.id)}.push(item);');
+
+      for (var fi = 0; fi < allFields.length; fi++) {
+        final field = allFields[fi];
+        if (_isTypedIdTypeInfo(model, data, field.typeInfo)) {
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(ref_id) = row_map.get("${field.id}").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}pending_t${ti}_f$fi.push((tables.$tableField.len(), ref_id.to_string()));');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}}');
+        } else if ((field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) &&
+            _isTypedIdTypeInfo(model, data, field.valueTypeInfo)) {
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(arr) = row_map.get("${field.id}").and_then(|v| v.as_array()) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}let ids: Vec<String> = arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if !ids.is_empty() { pending_t${ti}_f$fi.push((tables.$tableField.len(), ids)); }');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}}');
+        } else if (field.typeInfo.type == ClassFieldType.dictionary &&
+            (_isTypedIdTypeInfo(model, data, field.keyTypeInfo) || _isTypedIdTypeInfo(model, data, field.valueTypeInfo))) {
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(obj) = row_map.get("${field.id}").and_then(|v| v.as_object()) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if !obj.is_empty() { pending_t${ti}_f$fi.push((tables.$tableField.len(), obj.clone())); }');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}}');
+        } else if (field.typeInfo.type == ClassFieldType.listInline) {
+          final inlineEntity = model.cache.getEntity(field.valueTypeInfo!.classId!) as ClassMetaEntity?;
+          final inlineFields = inlineEntity != null ? model.cache.getAllFields(inlineEntity) : <ClassMetaFieldDescription>[];
+          final hasPendingSub = inlineFields.any((sf) =>
+              _isTypedIdTypeInfo(model, data, sf.typeInfo) ||
+              ((sf.typeInfo.type == ClassFieldType.list || sf.typeInfo.type == ClassFieldType.set) &&
+                  _isTypedIdTypeInfo(model, data, sf.valueTypeInfo)) ||
+              (sf.typeInfo.type == ClassFieldType.dictionary &&
+                  (_isTypedIdTypeInfo(model, data, sf.keyTypeInfo) || _isTypedIdTypeInfo(model, data, sf.valueTypeInfo))));
+          if (hasPendingSub) {
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(arr) = row_map.get("${field.id}").and_then(|v| v.as_array()) {');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}for (inline_idx, sub_val) in arr.iter().enumerate() {');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(sub_map) = sub_val.as_object() {');
+            for (var sfi = 0; sfi < inlineFields.length; sfi++) {
+              final sf = inlineFields[sfi];
+              if (_isTypedIdTypeInfo(model, data, sf.typeInfo)) {
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(ref_id) = sub_map.get("${sf.id}").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}pending_t${ti}_f${fi}_sf$sfi.push((tables.$tableField.len(), inline_idx, ref_id.to_string()));');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}}');
+              } else if ((sf.typeInfo.type == ClassFieldType.list || sf.typeInfo.type == ClassFieldType.set) &&
+                  _isTypedIdTypeInfo(model, data, sf.valueTypeInfo)) {
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(sub_arr) = sub_map.get("${sf.id}").and_then(|v| v.as_array()) {');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}let ids: Vec<String> = sub_arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect();');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if !ids.is_empty() { pending_t${ti}_f${fi}_sf$sfi.push((tables.$tableField.len(), inline_idx, ids)); }');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}}');
+              } else if (sf.typeInfo.type == ClassFieldType.dictionary &&
+                  (_isTypedIdTypeInfo(model, data, sf.keyTypeInfo) || _isTypedIdTypeInfo(model, data, sf.valueTypeInfo))) {
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if let Some(sub_obj) = sub_map.get("${sf.id}").and_then(|v| v.as_object()) {');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}if !sub_obj.is_empty() { pending_t${ti}_f${fi}_sf$sfi.push((tables.$tableField.len(), inline_idx, sub_obj.clone())); }');
+                sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}}');
+              }
+            }
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}}');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}}');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}}');
+          }
+        }
+      }
+
+      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.$tableField.push(item);');
       sb.writeln('${_indent}${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}}');
+    }
+    return sb.toString();
+  }
+
+  String _getPendingIdResolvers(DbModel model, GeneratorRust data) {
+    final sb = StringBuffer();
+    final allTables = model.cache.allDataTables.toList();
+
+    void emitDictResolver(String indent, ClassMetaFieldDescription f, String targetExpr, String objVar, String ctxLabel) {
+      final keyIsTyped = _isTypedIdTypeInfo(model, data, f.keyTypeInfo);
+      final valIsTyped = _isTypedIdTypeInfo(model, data, f.valueTypeInfo);
+      sb.writeln('${indent}for (k, v) in $objVar {');
+      if (keyIsTyped) {
+        final keyResolve = _resolveTypedIdExpr(model, data, f.keyTypeInfo!.classId!, 'k');
+        sb.writeln('${indent}${_indent}let Some(rk) = ($keyResolve) else { context.log_error(format!("Unresolved reference key \'{k}\' in $ctxLabel")); continue; };');
+      } else {
+        final keyParser = _getSimpleKeyParser(model, data, f.keyTypeInfo!);
+        sb.writeln('${indent}${_indent}let rk = ($keyParser)(&k, context);');
+      }
+      if (valIsTyped) {
+        sb.writeln('${indent}${_indent}let val_str = parse_string(Some(&v));');
+        sb.writeln('${indent}${_indent}if val_str.is_empty() { continue; }');
+        final valResolve = _resolveTypedIdExpr(model, data, f.valueTypeInfo!.classId!, 'val_str');
+        sb.writeln('${indent}${_indent}let Some(rv) = ($valResolve) else { context.log_error(format!("Unresolved reference \'{val_str}\' in $ctxLabel")); continue; };');
+      } else {
+        final valParser = _getSimpleElementParser(model, data, f.valueTypeInfo!);
+        sb.writeln('${indent}${_indent}let rv = ($valParser)(&v, context);');
+      }
+      sb.writeln('${indent}${_indent}$targetExpr.insert(rk, rv);');
+      sb.writeln('${indent}}');
+    }
+
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null) continue;
+      final tableField = _rustFieldName(table.id);
+      final allFields = model.cache.getAllFields(classEntity);
+
+      for (var fi = 0; fi < allFields.length; fi++) {
+        final field = allFields[fi];
+        final rustField = _rustFieldName(field.id);
+        if (_isTypedIdTypeInfo(model, data, field.typeInfo)) {
+          final resolve = _resolveTypedIdExpr(model, data, field.typeInfo.classId!, 'ref_id');
+          sb.writeln('${_indent}${_indent}for (row_idx, ref_id) in pending_t${ti}_f$fi {');
+          sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField = Some(tid);');
+          sb.writeln('${_indent}${_indent}${_indent}} else {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}"));');
+          sb.writeln('${_indent}${_indent}${_indent}}');
+          sb.writeln('${_indent}${_indent}}');
+        } else if ((field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) &&
+            _isTypedIdTypeInfo(model, data, field.valueTypeInfo)) {
+          final resolve = _resolveTypedIdExpr(model, data, field.valueTypeInfo!.classId!, 'ref_id');
+          sb.writeln('${_indent}${_indent}for (row_idx, ids) in pending_t${ti}_f$fi {');
+          sb.writeln('${_indent}${_indent}${_indent}for ref_id in ids {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}if ref_id.is_empty() { continue; }');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField.push(tid);');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}} else {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}"));');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}}');
+          sb.writeln('${_indent}${_indent}${_indent}}');
+          sb.writeln('${_indent}${_indent}}');
+        } else if (field.typeInfo.type == ClassFieldType.dictionary &&
+            (_isTypedIdTypeInfo(model, data, field.keyTypeInfo) || _isTypedIdTypeInfo(model, data, field.valueTypeInfo))) {
+          sb.writeln('${_indent}${_indent}for (row_idx, obj) in pending_t${ti}_f$fi {');
+          emitDictResolver('${_indent}${_indent}${_indent}', field, 'root.tables.$tableField[row_idx].$rustField', 'obj', '${table.id}.${field.id}');
+          sb.writeln('${_indent}${_indent}}');
+        } else if (field.typeInfo.type == ClassFieldType.listInline) {
+          final inlineEntity = model.cache.getEntity(field.valueTypeInfo!.classId!) as ClassMetaEntity?;
+          final inlineFields = inlineEntity != null ? model.cache.getAllFields(inlineEntity) : <ClassMetaFieldDescription>[];
+          for (var sfi = 0; sfi < inlineFields.length; sfi++) {
+            final sf = inlineFields[sfi];
+            final subRustField = _rustFieldName(sf.id);
+            if (_isTypedIdTypeInfo(model, data, sf.typeInfo)) {
+              final resolve = _resolveTypedIdExpr(model, data, sf.typeInfo.classId!, 'ref_id');
+              sb.writeln('${_indent}${_indent}for (row_idx, inline_idx, ref_id) in pending_t${ti}_f${fi}_sf$sfi {');
+              sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField[inline_idx].$subRustField = Some(tid);');
+              sb.writeln('${_indent}${_indent}${_indent}} else {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}.{}.${sf.id}", inline_idx));');
+              sb.writeln('${_indent}${_indent}${_indent}}');
+              sb.writeln('${_indent}${_indent}}');
+            } else if ((sf.typeInfo.type == ClassFieldType.list || sf.typeInfo.type == ClassFieldType.set) &&
+                _isTypedIdTypeInfo(model, data, sf.valueTypeInfo)) {
+              final resolve = _resolveTypedIdExpr(model, data, sf.valueTypeInfo!.classId!, 'ref_id');
+              sb.writeln('${_indent}${_indent}for (row_idx, inline_idx, ids) in pending_t${ti}_f${fi}_sf$sfi {');
+              sb.writeln('${_indent}${_indent}${_indent}for ref_id in ids {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}if ref_id.is_empty() { continue; }');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField[inline_idx].$subRustField.push(tid);');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}} else {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}.{}.${sf.id}", inline_idx));');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}}');
+              sb.writeln('${_indent}${_indent}${_indent}}');
+              sb.writeln('${_indent}${_indent}}');
+            } else if (sf.typeInfo.type == ClassFieldType.dictionary &&
+                (_isTypedIdTypeInfo(model, data, sf.keyTypeInfo) || _isTypedIdTypeInfo(model, data, sf.valueTypeInfo))) {
+              sb.writeln('${_indent}${_indent}for (row_idx, inline_idx, obj) in pending_t${ti}_f${fi}_sf$sfi {');
+              emitDictResolver('${_indent}${_indent}${_indent}', sf, 'root.tables.$tableField[row_idx].$rustField[inline_idx].$subRustField', 'obj', '${table.id}.${field.id}.${sf.id}');
+              sb.writeln('${_indent}${_indent}}');
+            }
+          }
+        }
+      }
     }
     return sb.toString();
   }
@@ -1122,9 +1584,15 @@ impl ${pair.$1} {
           final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
           return 'parse_enum::<$enumType>($rawVal, "$enumType", context)';
         }
+        if (_isTypedIdTypeInfo(model, data, field.typeInfo)) {
+          return 'None';
+        }
         return '$rawVal.and_then(|v| v.as_str()).map(|s| s.to_string())';
       case ClassFieldType.list:
       case ClassFieldType.set:
+        if (_isTypedIdTypeInfo(model, data, field.valueTypeInfo)) {
+          return 'Vec::new()';
+        }
         final elemParser = _getSimpleElementParser(model, data, field.valueTypeInfo!);
         return 'parse_vec($rawVal, context, $elemParser)';
       case ClassFieldType.listInline:
@@ -1144,6 +1612,9 @@ impl ${pair.$1} {
         final fieldInits = fieldInitsList.join(', ');
         return 'parse_vec($rawVal, context, |v, context| v.as_object().map(|$subMapVar| $inlineClassName { $fieldInits }).unwrap_or_default())';
       case ClassFieldType.dictionary:
+        if (_isTypedIdTypeInfo(model, data, field.keyTypeInfo) || _isTypedIdTypeInfo(model, data, field.valueTypeInfo)) {
+          return 'std::collections::HashMap::new()';
+        }
         final keyParser = _getSimpleKeyParser(model, data, field.keyTypeInfo!);
         final valParser = _getSimpleElementParser(model, data, field.valueTypeInfo!);
         return 'parse_hash_map($rawVal, context, $keyParser, $valParser)';
@@ -1325,24 +1796,36 @@ impl ${pair.$1} {
         if (field.typeInfo.type == ClassFieldType.reference) {
           final targetLookup = _getReferenceTargetLookup(model, data, field.typeInfo.classId!);
           if (targetLookup != null) {
+            final isTyped = _isTypedIdTypeInfo(model, data, field.typeInfo);
+            final body = isTyped
+                ? 'self.$escapedField.and_then(|id| id.get(root))'
+                : 'self.$escapedField.as_deref().and_then(|id| root.get::<${targetLookup.lookupType}>(id))';
             accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<${targetLookup.returnType}> {
-${_indent}${_indent}self.$escapedField.as_deref().and_then(|id| root.get::<${targetLookup.lookupType}>(id))
+${_indent}${_indent}$body
 ${_indent}}''');
           }
         } else if ((field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) &&
             field.valueTypeInfo?.type == ClassFieldType.reference) {
           final targetLookup = _getReferenceTargetLookup(model, data, field.valueTypeInfo!.classId!);
           if (targetLookup != null) {
+            final isTyped = _isTypedIdTypeInfo(model, data, field.valueTypeInfo);
+            final body = isTyped
+                ? 'self.$escapedField.iter().filter_map(|&id| id.get(root)).collect()'
+                : 'self.$escapedField.iter().filter_map(|id| root.get::<${targetLookup.lookupType}>(id)).collect()';
             accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Vec<${targetLookup.returnType}> {
-${_indent}${_indent}self.$escapedField.iter().filter_map(|id| root.get::<${targetLookup.lookupType}>(id)).collect()
+${_indent}${_indent}$body
 ${_indent}}''');
           }
         } else if (field.typeInfo.type == ClassFieldType.dictionary && field.valueTypeInfo?.type == ClassFieldType.reference) {
           final targetLookup = _getReferenceTargetLookup(model, data, field.valueTypeInfo!.classId!);
           if (targetLookup != null) {
             final keyType = _getSimpleRustType(model, data, field.keyTypeInfo!);
+            final isTyped = _isTypedIdTypeInfo(model, data, field.valueTypeInfo);
+            final body = isTyped
+                ? 'self.$escapedField.iter().filter_map(|(k, &id)| id.get(root).map(|v| (k.clone(), v))).collect()'
+                : 'self.$escapedField.iter().filter_map(|(k, id)| root.get::<${targetLookup.lookupType}>(id).map(|v| (k.clone(), v))).collect()';
             accessors.add('''${_indent}pub fn $escapedField<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> std::collections::HashMap<$keyType, ${targetLookup.returnType}> {
-${_indent}${_indent}self.$escapedField.iter().filter_map(|(k, id)| root.get::<${targetLookup.lookupType}>(id).map(|v| (k.clone(), v))).collect()
+${_indent}${_indent}$body
 ${_indent}}''');
           }
         }
@@ -1448,7 +1931,8 @@ ${_indent}}''');
         if (classEntity is ClassMetaEntityEnum) {
           return '${data.prefix}${classEntity.id}${data.postfix}';
         }
-        return 'Option<&str>';
+        final idType = _getTypedIdType(model, data, field.typeInfo.classId!);
+        return idType != null ? 'Option<$idType>' : 'Option<&str>';
       case ClassFieldType.list:
       case ClassFieldType.set:
         final elemType = _getSimpleRustType(model, data, field.valueTypeInfo!);
@@ -1492,7 +1976,9 @@ ${_indent}}''');
         if (classEntity is ClassMetaEntityEnum) {
           return 'self.$escapedField';
         }
-        return 'self.$escapedField.as_deref()';
+        return _getTypedIdType(model, data, field.typeInfo.classId!) != null
+            ? 'self.$escapedField'
+            : 'self.$escapedField.as_deref()';
       case ClassFieldType.list:
       case ClassFieldType.set:
       case ClassFieldType.listInline:
@@ -1739,6 +2225,10 @@ impl ParserContext {
 {${_paramEnums}}
 // #endregion
 
+// #region Typed IDs
+{${_paramTypedIds}}
+// #endregion
+
 // #region Structs
 {${_paramStructs}}
 // #endregion
@@ -1771,12 +2261,17 @@ pub trait {${_paramPrefix}}ItemLookup<'a> {
     fn get_from_root(root: &'a {${_paramPrefix}}Root{${_paramPostfix}}, id: &str) -> Option<Self::Output>;
 }
 
+pub trait {${_paramPrefix}}TypedIdLookup<'a>: Sized {
+    type Output;
+    fn get_from_root_by_id(root: &'a {${_paramPrefix}}Root{${_paramPostfix}}, id: Self) -> Option<Self::Output>;
+}
+
 pub trait {${_paramPrefix}}ModelItem: Sized {
     fn get_from_root<'a>(root: &'a {${_paramPrefix}}Root{${_paramPostfix}}, id: &str) -> Option<&'a Self>;
     fn get_all_from_root(root: &{${_paramPrefix}}Root{${_paramPostfix}}) -> &[Self];
 }
 
-{${_paramModelItemImpls}}
+{${_paramModelItemImpls}}{${_paramTypedIdLookupImpls}}
 // #endregion
 
 // #region Root
@@ -1793,6 +2288,10 @@ pub struct {${_paramPrefix}}Root{${_paramPostfix}} {
 impl {${_paramPrefix}}Root{${_paramPostfix}} {
     pub fn get<'a, T: {${_paramPrefix}}ItemLookup<'a>>(&'a self, id: &str) -> Option<T::Output> {
         T::get_from_root(self, id)
+    }
+
+    pub fn get_id<'a, T: {${_paramPrefix}}TypedIdLookup<'a>>(&'a self, id: T) -> Option<T::Output> {
+        T::get_from_root_by_id(self, id)
     }
 
     pub fn get_or_default<'a, T: {${_paramPrefix}}ItemLookup<'a>>(&'a self, id: &str, default: T::Output) -> T::Output {
@@ -1856,11 +2355,12 @@ impl {${_paramPrefix}}Root{${_paramPostfix}} {
         root.tables = tables;
 
 {${_paramIndexBuilders}}
+{${_paramPendingIdResolvers}}
 {${_paramListBuilders}}
         Some(root)
     }
 }
-// #endregion
+{${_paramRegisterModelTypes}}// #endregion
 
 // #region Parsing Helper Functions
 fn parse_bool(val: Option<&serde_json::Value>, context: &mut ParserContext) -> bool {
@@ -1972,141 +2472,98 @@ fn parse_color(val: Option<&serde_json::Value>, context: &mut ParserContext) -> 
     Color::from_argb(parse_i64(val, context))
 }
 
-fn parse_vec_part<T: std::str::FromStr + Default>(part: &str, context: &mut ParserContext, raw: &str) -> T {
-    part.parse::<T>().unwrap_or_else(|_| {
-        context.log_error(format!("Failed to parse component '{part}' in '{raw}'"));
-        T::default()
-    })
+fn parse_f32_parts<const N: usize>(val: Option<&serde_json::Value>, type_name: &str, context: &mut ParserContext) -> Option<[f32; N]> {
+    let Some(v) = val else { return None; };
+    if v.is_null() { return None; }
+    if let Some(arr) = v.as_array() {
+        if arr.len() < N {
+            context.log_error(format!("Failed to parse {type_name}: expected {N} elements"));
+            return None;
+        }
+        let mut out = [0.0f32; N];
+        for i in 0..N {
+            out[i] = parse_f32(Some(&arr[i]), context);
+        }
+        return Some(out);
+    }
+    let s = parse_string(val);
+    if s.is_empty() { return None; }
+    let parts: Vec<&str> = s.split(';').collect();
+    if parts.len() < N {
+        context.log_error(format!("Failed to parse {type_name}: {s}"));
+        return None;
+    }
+    let mut out = [0.0f32; N];
+    for i in 0..N {
+        out[i] = parts[i].parse::<f32>().unwrap_or_else(|_| {
+            context.log_error(format!("Failed to parse component '{}' in '{}'", parts[i], s));
+            0.0
+        });
+    }
+    Some(out)
+}
+
+fn parse_i32_parts<const N: usize>(val: Option<&serde_json::Value>, type_name: &str, context: &mut ParserContext) -> Option<[i32; N]> {
+    let Some(v) = val else { return None; };
+    if v.is_null() { return None; }
+    if let Some(arr) = v.as_array() {
+        if arr.len() < N {
+            context.log_error(format!("Failed to parse {type_name}: expected {N} elements"));
+            return None;
+        }
+        let mut out = [0i32; N];
+        for i in 0..N {
+            out[i] = parse_i32(Some(&arr[i]), context);
+        }
+        return Some(out);
+    }
+    let s = parse_string(val);
+    if s.is_empty() { return None; }
+    let parts: Vec<&str> = s.split(';').collect();
+    if parts.len() < N {
+        context.log_error(format!("Failed to parse {type_name}: {s}"));
+        return None;
+    }
+    let mut out = [0i32; N];
+    for i in 0..N {
+        out[i] = parts[i].parse::<i32>().unwrap_or_else(|_| {
+            context.log_error(format!("Failed to parse component '{}' in '{}'", parts[i], s));
+            0
+        });
+    }
+    Some(out)
 }
 
 fn parse_vec2(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec2 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return Vec2::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 2 {
-        Vec2::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s))
-    } else {
-        context.log_error(format!("Failed to parse Vec2: {s}"));
-        Vec2::ZERO
-    }
+    parse_f32_parts::<2>(val, "Vec2", context).map(|[x, y]| Vec2::new(x, y)).unwrap_or(Vec2::ZERO)
 }
 
 fn parse_ivec2(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec2 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return IVec2::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 2 {
-        IVec2::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s))
-    } else {
-        context.log_error(format!("Failed to parse IVec2: {s}"));
-        IVec2::ZERO
-    }
+    parse_i32_parts::<2>(val, "IVec2", context).map(|[x, y]| IVec2::new(x, y)).unwrap_or(IVec2::ZERO)
 }
 
 fn parse_vec3(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec3 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return Vec3::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 3 {
-        Vec3::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s), parse_vec_part(parts[2], context, &s))
-    } else {
-        context.log_error(format!("Failed to parse Vec3: {s}"));
-        Vec3::ZERO
-    }
+    parse_f32_parts::<3>(val, "Vec3", context).map(|[x, y, z]| Vec3::new(x, y, z)).unwrap_or(Vec3::ZERO)
 }
 
 fn parse_ivec3(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec3 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return IVec3::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 3 {
-        IVec3::new(parse_vec_part(parts[0], context, &s), parse_vec_part(parts[1], context, &s), parse_vec_part(parts[2], context, &s))
-    } else {
-        context.log_error(format!("Failed to parse IVec3: {s}"));
-        IVec3::ZERO
-    }
+    parse_i32_parts::<3>(val, "IVec3", context).map(|[x, y, z]| IVec3::new(x, y, z)).unwrap_or(IVec3::ZERO)
 }
 
 fn parse_vec4(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Vec4 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return Vec4::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 4 {
-        Vec4::new(
-            parse_vec_part(parts[0], context, &s),
-            parse_vec_part(parts[1], context, &s),
-            parse_vec_part(parts[2], context, &s),
-            parse_vec_part(parts[3], context, &s),
-        )
-    } else {
-        context.log_error(format!("Failed to parse Vec4: {s}"));
-        Vec4::ZERO
-    }
+    parse_f32_parts::<4>(val, "Vec4", context).map(|[x, y, z, w]| Vec4::new(x, y, z, w)).unwrap_or(Vec4::ZERO)
 }
 
 fn parse_ivec4(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IVec4 {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return IVec4::ZERO;
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 4 {
-        IVec4::new(
-            parse_vec_part(parts[0], context, &s),
-            parse_vec_part(parts[1], context, &s),
-            parse_vec_part(parts[2], context, &s),
-            parse_vec_part(parts[3], context, &s),
-        )
-    } else {
-        context.log_error(format!("Failed to parse IVec4: {s}"));
-        IVec4::ZERO
-    }
+    parse_i32_parts::<4>(val, "IVec4", context).map(|[x, y, z, w]| IVec4::new(x, y, z, w)).unwrap_or(IVec4::ZERO)
 }
 
 fn parse_rect(val: Option<&serde_json::Value>, context: &mut ParserContext) -> Rect {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return Rect::from_corners(Vec2::ZERO, Vec2::ZERO);
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 4 {
-        let x: f32 = parse_vec_part(parts[0], context, &s);
-        let y: f32 = parse_vec_part(parts[1], context, &s);
-        let w: f32 = parse_vec_part(parts[2], context, &s);
-        let h: f32 = parse_vec_part(parts[3], context, &s);
-        Rect::new(x, y, x + w, y + h)
-    } else {
-        context.log_error(format!("Failed to parse Rect: {s}"));
-        Rect::from_corners(Vec2::ZERO, Vec2::ZERO)
-    }
+    parse_f32_parts::<4>(val, "Rect", context).map(|[x, y, w, h]| Rect::new(x, y, x + w, y + h)).unwrap_or_else(|| Rect::from_corners(Vec2::ZERO, Vec2::ZERO))
 }
 
 fn parse_irect(val: Option<&serde_json::Value>, context: &mut ParserContext) -> IRect {
-    let s = parse_string(val);
-    if s.is_empty() {
-        return IRect::from_corners(IVec2::ZERO, IVec2::ZERO);
-    }
-    let parts: Vec<&str> = s.split(';').collect();
-    if parts.len() >= 4 {
-        let x: i32 = parse_vec_part(parts[0], context, &s);
-        let y: i32 = parse_vec_part(parts[1], context, &s);
-        let w: i32 = parse_vec_part(parts[2], context, &s);
-        let h: i32 = parse_vec_part(parts[3], context, &s);
-        IRect::new(x, y, x + w, y + h)
-    } else {
-        context.log_error(format!("Failed to parse IRect: {s}"));
-        IRect::from_corners(IVec2::ZERO, IVec2::ZERO)
-    }
+    parse_i32_parts::<4>(val, "IRect", context).map(|[x, y, w, h]| IRect::new(x, y, x + w, y + h)).unwrap_or_else(|| IRect::from_corners(IVec2::ZERO, IVec2::ZERO))
 }
 
 fn parse_vec<T, F: Fn(&serde_json::Value, &mut ParserContext) -> T>(
