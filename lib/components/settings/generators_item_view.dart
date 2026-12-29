@@ -469,6 +469,13 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
             ),
           ),
           SizedBox(width: 5 * kScale),
+          _buildOptionsDropdown(() {
+            GeneratorGdscript current() => _generatorCopy as GeneratorGdscript;
+            return [
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
+          SizedBox(width: 5 * kScale),
         ];
 
       case GeneratorType.rust:

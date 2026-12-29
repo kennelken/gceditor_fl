@@ -470,7 +470,7 @@ void main() {
 
     providerContainer.read(styleStateProvider).init();
 
-    for (final genType in [GeneratorType.csharp, GeneratorType.java]) {
+    for (final genType in [GeneratorType.csharp, GeneratorType.java, GeneratorType.gdscript]) {
       final initial = DbModelFactory.generator(genType);
 
       await tester.pumpWidget(
@@ -1157,6 +1157,25 @@ void main() {
       expect(javaCode.contains('r_0_0.Title = "Iron Sword";'), isTrue);
       expect(javaCode.contains('r_0_0.UpgradeTo = r_0_1;'), isTrue);
       expect(javaCode.contains('icons/common.png'), isTrue);
+
+      // 4. GDScript embedData
+      final gdGen = GeneratorGdscript()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'ModelEmbed'
+        ..fileExtension = 'gd'
+        ..embedData = true;
+      final gdRes = await GeneratorGdscriptRunner().execute(tempDir.path, dbModel, gdGen, additionalInfo);
+      expect(gdRes.success, isTrue, reason: gdRes.error);
+      final gdCode = File('${tempDir.path}/ModelEmbed.gd').readAsStringSync();
+      expect(gdCode.contains('JSON.parse_string'), isFalse);
+      expect(gdCode.contains('class ParserContext'), isFalse);
+      expect(gdCode.contains('static func parse('), isFalse);
+      expect(gdCode.contains('static func create(root: ModelRoot = null) -> ModelRoot:'), isTrue);
+      expect(gdCode.contains('r_0_0.Title = "Iron Sword"'), isTrue);
+      expect(gdCode.contains('r_0_0.UpgradeTo = r_0_1'), isTrue);
+      expect(gdCode.contains('ModelRarity.Common'), isTrue);
+      expect(gdCode.contains('icons/common.png'), isTrue);
     } finally {
       tempDir.deleteSync(recursive: true);
     }

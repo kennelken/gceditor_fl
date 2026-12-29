@@ -5,9 +5,12 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_gdscript.dart';
+import 'package:gceditor/model/state/custom_data_classes.dart';
+import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/utils/utils.dart';
 
 import 'generators_common.dart';
@@ -35,6 +38,9 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
   static const _paramTablesListAssignment = 'tablesListAssignment';
   static const _paramGetPathByEnumOverloads = 'getPathByEnumOverloads';
   static const _paramTypedGetters = 'typedGetters';
+  static const _paramHeaderUsage = 'headerUsage';
+  static const _paramErrorContextSection = 'errorContextSection';
+  static const _paramParserSection = 'parserSection';
 
   @override
   Future<GeneratorResult> execute(String outputFolder, DbModel model, GeneratorGdscript data, GeneratorAdditionalInformation additionalInfo) async {
@@ -47,16 +53,26 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
         _paramEnums: _getEnums(model, data),
         _paramClasses: _getClasses(model, data),
         _paramItemsLists: _getItemsLists(model, data),
-        _paramListInstantiate: _getListInstantiate(model, data),
-        _paramAssignValueCases: _getAssignValuesCases(model, data),
-        _paramMaxStructDepth: _getMaxStructDepth(model, 3),
-        _paramTableClassMap: _getTableClassMap(model, data),
         _paramListItemsListsAssignment: _getListItemsListAssignment(model, data),
         _paramListItemsListsDeclarations: _getListItemsListsDeclarations(model, data),
         _paramTablesListDeclarations: _getTablesListDeclarations(model, data),
         _paramTablesListAssignment: _getTablesListAssignment(model, data),
         _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
         _paramTypedGetters: _getTypedGetters(model, data),
+        _paramHeaderUsage: data.embedData
+            ? '# var config = ${data.prefix}Root${data.postfix}.create()'
+            : '# var config = ${data.prefix}Root${data.postfix}.parse(json_text)',
+        _paramErrorContextSection: data.embedData ? '' : _errorContextSection,
+        _paramParserSection: data.embedData
+            ? _getEmbeddedGdscriptCreateSection(model, data, additionalInfo)
+            : _parserSectionTemplate.format({
+                _paramPrefix: data.prefix,
+                _paramPostfix: data.postfix,
+                _paramListInstantiate: _getListInstantiate(model, data),
+                _paramAssignValueCases: _getAssignValuesCases(model, data),
+                _paramMaxStructDepth: _getMaxStructDepth(model, 3),
+                _paramTableClassMap: _getTableClassMap(model, data),
+              }),
       });
 
       final previousResult = await readFromFile(
@@ -802,7 +818,7 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
 # by {${_paramUser}}
 #
 # Usage:
-# var config = {${_paramPrefix}}Root{${_paramPostfix}}.parse(json_text)
+{${_paramHeaderUsage}}
 # use 'config' as a source of config data
 
 @warning_ignore_start("unused_parameter")
@@ -813,26 +829,7 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
 
 class_name {${_paramPrefix}}Root{${_paramPostfix}} extends RefCounted
 
-#region Error and Context Classes
-class ErrorData extends RefCounted:
-	var entity: RefCounted
-	var message: String
-	func _init(p_entity: RefCounted = null, p_message: String = ""):
-		entity = p_entity
-		message = p_message
-
-class ParserContext extends RefCounted:
-	var on_error: Callable
-	func _init(p_on_error: Callable = Callable()):
-		on_error = p_on_error
-
-	func log_error(p_message: String, p_entity: RefCounted = null) -> void:
-		if on_error.is_valid():
-			on_error.call(ErrorData.new(p_entity, p_message))
-		else:
-			push_error(p_message)
-#endregion
-
+{${_paramErrorContextSection}}
 #region Base Item
 class Base{${_paramPrefix}}Item{${_paramPostfix}} extends RefCounted:
 	var id: String = ""
@@ -927,7 +924,32 @@ func initialize(items: Array) -> void:
 	lists = ItemsLists.new(all_items)
 #endregion
 
-#region Parser
+{${_paramParserSection}}
+''';
+
+  static const String _errorContextSection = '''#region Error and Context Classes
+class ErrorData extends RefCounted:
+	var entity: RefCounted
+	var message: String
+	func _init(p_entity: RefCounted = null, p_message: String = ""):
+		entity = p_entity
+		message = p_message
+
+class ParserContext extends RefCounted:
+	var on_error: Callable
+	func _init(p_on_error: Callable = Callable()):
+		on_error = p_on_error
+
+	func log_error(p_message: String, p_entity: RefCounted = null) -> void:
+		if on_error.is_valid():
+			on_error.call(ErrorData.new(p_entity, p_message))
+		else:
+			push_error(p_message)
+#endregion
+
+''';
+
+  static const String _parserSectionTemplate = '''#region Parser
 static var _inline_items_counter: Dictionary = {}
 
 static func _get_inline_row_id(owner_id: String) -> String:
@@ -1186,8 +1208,300 @@ static func _parse_dictionary(val: Variant, parse_key: Callable, parse_val: Call
 	for k in val.keys():
 		result[parse_key.call(k)] = parse_val.call(val[k])
 	return result
-#endregion
-''';
+#endregion''';
+
+  String _escapeGdscriptString(String s) {
+    return s
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r')
+        .replaceAll('\t', '\\t');
+  }
+
+  String _formatGdscriptFloat(dynamic value) {
+    final d = value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0.0;
+    if (d.isNaN || d.isInfinite) return '0.0';
+    var s = d.toString();
+    if (!s.contains('.') && !s.contains('e') && !s.contains('E')) {
+      s = '$s.0';
+    }
+    return s;
+  }
+
+  int _parseIntVal(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  bool _parseBoolVal(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value == 1;
+    final s = value?.toString().toLowerCase() ?? '';
+    return s == 'true' || s == '1';
+  }
+
+  String? _findEmbeddedRowVar(
+    DbModel model,
+    String targetClassId,
+    String? refId,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    if (refId == null || refId.isEmpty) return null;
+    final direct = rowVarsByClassAndId[targetClassId]?[refId];
+    if (direct != null) return direct;
+
+    final targetEntity = model.cache.getEntity(targetClassId) as ClassMetaEntity?;
+    if (targetEntity == null) return null;
+
+    for (final cls in model.cache.allClasses) {
+      if (cls.classType != ClassType.referenceType) continue;
+      if (model.cache.getParentClasses(cls).any((p) => p.id == targetClassId) ||
+          _getAllInterfaces(model, cls).any((i) => i.id == targetClassId)) {
+        final found = rowVarsByClassAndId[cls.id]?[refId];
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  String _formatEmbeddedGdscriptSimpleValue(
+    DbModel model,
+    GeneratorGdscript data,
+    ClassFieldDescriptionDataInfo typeInfo,
+    dynamic rawValue,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    switch (typeInfo.type) {
+      case ClassFieldType.bool:
+        return _parseBoolVal(rawValue) ? 'true' : 'false';
+      case ClassFieldType.int:
+      case ClassFieldType.long:
+        return '${_parseIntVal(rawValue)}';
+      case ClassFieldType.date:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.date, rawValue);
+        return '${_parseIntVal(ms)}';
+      case ClassFieldType.duration:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.duration, rawValue);
+        return '${_parseIntVal(ms)}';
+      case ClassFieldType.float:
+      case ClassFieldType.double:
+        return _formatGdscriptFloat(rawValue);
+      case ClassFieldType.string:
+      case ClassFieldType.text:
+      case ClassFieldType.undefined:
+        return '"${_escapeGdscriptString(rawValue?.toString() ?? '')}"';
+      case ClassFieldType.color:
+        final argb = _parseIntVal(rawValue);
+        final a = ((argb >> 24) & 0xFF) / 255.0;
+        final r = ((argb >> 16) & 0xFF) / 255.0;
+        final g = ((argb >> 8) & 0xFF) / 255.0;
+        final b = (argb & 0xFF) / 255.0;
+        return 'Color($r, $g, $b, $a)';
+      case ClassFieldType.vector2:
+        final v = rawValue is String ? DbModelUtils.parseVector2(rawValue) : (rawValue is Vector2 ? rawValue : null);
+        return v == null ? 'Vector2.ZERO' : 'Vector2(${_formatGdscriptFloat(v.x)}, ${_formatGdscriptFloat(v.y)})';
+      case ClassFieldType.vector2Int:
+        final v = rawValue is String ? DbModelUtils.parseVector2Int(rawValue) : (rawValue is Vector2Int ? rawValue : null);
+        return v == null ? 'Vector2i.ZERO' : 'Vector2i(${v.x}, ${v.y})';
+      case ClassFieldType.vector3:
+        final v = rawValue is String ? DbModelUtils.parseVector3(rawValue) : (rawValue is Vector3 ? rawValue : null);
+        return v == null ? 'Vector3.ZERO' : 'Vector3(${_formatGdscriptFloat(v.x)}, ${_formatGdscriptFloat(v.y)}, ${_formatGdscriptFloat(v.z)})';
+      case ClassFieldType.vector3Int:
+        final v = rawValue is String ? DbModelUtils.parseVector3Int(rawValue) : (rawValue is Vector3Int ? rawValue : null);
+        return v == null ? 'Vector3i.ZERO' : 'Vector3i(${v.x}, ${v.y}, ${v.z})';
+      case ClassFieldType.vector4:
+        final v = rawValue is String ? DbModelUtils.parseVector4(rawValue) : (rawValue is Vector4 ? rawValue : null);
+        return v == null ? 'Vector4.ZERO' : 'Vector4(${_formatGdscriptFloat(v.x)}, ${_formatGdscriptFloat(v.y)}, ${_formatGdscriptFloat(v.z)}, ${_formatGdscriptFloat(v.w)})';
+      case ClassFieldType.vector4Int:
+        final v = rawValue is String ? DbModelUtils.parseVector4Int(rawValue) : (rawValue is Vector4Int ? rawValue : null);
+        return v == null ? 'Vector4i.ZERO' : 'Vector4i(${v.x}, ${v.y}, ${v.z}, ${v.w})';
+      case ClassFieldType.rectangle:
+        final r = rawValue is String ? DbModelUtils.parseRectangle(rawValue) : (rawValue is Rectangle ? rawValue : null);
+        return r == null ? 'Rect2()' : 'Rect2(${_formatGdscriptFloat(r.x)}, ${_formatGdscriptFloat(r.y)}, ${_formatGdscriptFloat(r.width)}, ${_formatGdscriptFloat(r.height)})';
+      case ClassFieldType.rectangleInt:
+        final r = rawValue is String ? DbModelUtils.parseRectangleInt(rawValue) : (rawValue is RectangleInt ? rawValue : null);
+        return r == null ? 'Rect2i()' : 'Rect2i(${r.x}, ${r.y}, ${r.width}, ${r.height})';
+      case ClassFieldType.reference:
+        final entity = model.cache.getEntity(typeInfo.classId!);
+        if (entity is ClassMetaEntityEnum) {
+          final enumType = '${data.prefix}${typeInfo.classId}${data.postfix}';
+          final rawStr = rawValue?.toString() ?? '';
+          if (entity.values.any((e) => e.id == rawStr)) {
+            return '$enumType.${_escapeIdentifier(rawStr)}';
+          }
+          return entity.values.isNotEmpty ? '$enumType.${_escapeIdentifier(entity.values.first.id)}' : '0';
+        }
+        return _findEmbeddedRowVar(model, typeInfo.classId!, rawValue?.toString(), rowVarsByClassAndId) ?? 'null';
+      default:
+        return 'null';
+    }
+  }
+
+  void _emitEmbeddedGdscriptFieldAssignment(
+    StringBuffer sb,
+    DbModel model,
+    GeneratorGdscript data,
+    String targetVar,
+    String varPrefix,
+    ClassMetaFieldDescription field,
+    DataTableCellValue? cellValue,
+    String ownerRowId,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    final fieldProp = _escapeIdentifier(field.id);
+    if (field.typeInfo.type == ClassFieldType.listInline) {
+      final inlineType = '${data.prefix}${field.valueTypeInfo!.classId}${data.postfix}';
+      final listRows = cellValue?.listInlineCellValues() ?? const [];
+      if (listRows.isEmpty) {
+        sb.writeln('\t$targetVar.$fieldProp = []');
+        return;
+      }
+      final columns = DbModelUtils.getListInlineColumns(model, field.valueTypeInfo!) ?? const [];
+      final listVar = '${varPrefix}_list';
+      sb.writeln('\tvar $listVar: Array = []');
+      for (var j = 0; j < listRows.length; j++) {
+        final inlineRow = listRows[j];
+        final inlineId = '${ownerRowId}#${j.toString().padLeft(3, '0')}';
+        final ilVar = '${varPrefix}_il_$j';
+        sb.writeln('\tvar $ilVar := $inlineType.new()');
+        sb.writeln('\t$ilVar.id = "${_escapeGdscriptString(inlineId)}"');
+        sb.writeln('\t$ilVar.is_global = false');
+        for (var k = 0; k < columns.length; k++) {
+          final col = columns[k];
+          final rawVal = (inlineRow.values != null && k < inlineRow.values!.length) ? inlineRow.values![k] : null;
+          final expr = _formatEmbeddedGdscriptSimpleValue(model, data, col.typeInfo, rawVal, rowVarsByClassAndId);
+          sb.writeln('\t$ilVar.${_escapeIdentifier(col.id)} = $expr');
+        }
+        sb.writeln('\t$listVar.append($ilVar)');
+      }
+      sb.writeln('\t$targetVar.$fieldProp = $listVar');
+      return;
+    }
+
+    if (field.typeInfo.type == ClassFieldType.dictionary) {
+      final dictRows = cellValue?.dictionaryCellValues();
+      if (dictRows == null || dictRows.isEmpty) {
+        sb.writeln('\t$targetVar.$fieldProp = {}');
+        return;
+      }
+      final mapVar = '${varPrefix}_map';
+      sb.writeln('\tvar $mapVar: Dictionary = {}');
+      for (final item in dictRows) {
+        if (item.key == null) continue;
+        final kExpr = _formatEmbeddedGdscriptSimpleValue(model, data, field.keyTypeInfo!, item.key, rowVarsByClassAndId);
+        if (kExpr == 'null') continue;
+        final vExpr = _formatEmbeddedGdscriptSimpleValue(model, data, field.valueTypeInfo!, item.value, rowVarsByClassAndId);
+        sb.writeln('\t$mapVar[$kExpr] = $vExpr');
+      }
+      sb.writeln('\t$targetVar.$fieldProp = $mapVar');
+      return;
+    }
+
+    if (field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) {
+      final listValues = cellValue?.listCellValues;
+      if (listValues == null || listValues.isEmpty) {
+        sb.writeln('\t$targetVar.$fieldProp = []');
+        return;
+      }
+      final items = listValues
+          .map((v) => _formatEmbeddedGdscriptSimpleValue(model, data, field.valueTypeInfo!, v, rowVarsByClassAndId))
+          .toList();
+      sb.writeln('\t$targetVar.$fieldProp = [${items.join(', ')}]');
+      return;
+    }
+
+    final expr = _formatEmbeddedGdscriptSimpleValue(model, data, field.typeInfo, cellValue?.simpleValue, rowVarsByClassAndId);
+    sb.writeln('\t$targetVar.$fieldProp = $expr');
+  }
+
+  String _getEmbeddedGdscriptCreateSection(DbModel model, GeneratorGdscript data, GeneratorAdditionalInformation additionalInfo) {
+    final rowVarsByClassAndId = <String, Map<String, String>>{};
+    final allTables = model.cache.allDataTables.toList();
+    final sb = StringBuffer();
+
+    sb.writeln('#region Embedded Data');
+    sb.writeln('static func create(root: ${data.prefix}Root${data.postfix} = null) -> ${data.prefix}Root${data.postfix}:');
+    sb.writeln('\tvar objects_by_ids: Dictionary = {}');
+    sb.writeln('\tvar tables_dict: Dictionary = {}');
+    sb.writeln('\tvar all_classes: Array = []');
+    sb.writeln();
+
+    // Pass 1: Instantiate all table rows
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null) continue;
+      final className = '${data.prefix}${table.classId}${data.postfix}';
+      final classVars = rowVarsByClassAndId.putIfAbsent(table.classId, () => {});
+
+      sb.writeln('\tvar t_$ti: Array = []');
+      for (var ri = 0; ri < table.rows.length; ri++) {
+        final row = table.rows[ri];
+        final varName = 'r_${ti}_$ri';
+        classVars[row.id] = varName;
+        sb.writeln('\tvar $varName := $className.new()');
+        sb.writeln('\t$varName.id = "${_escapeGdscriptString(row.id)}"');
+        sb.writeln('\t$varName.is_global = true');
+        sb.writeln('\tt_$ti.append($varName)');
+        sb.writeln('\tobjects_by_ids[$varName.id] = $varName');
+        if (classEntity.classType == ClassType.referenceType) {
+          sb.writeln('\tall_classes.append($varName)');
+        }
+      }
+      sb.writeln('\ttables_dict["${_escapeGdscriptString(table.id)}"] = t_$ti');
+    }
+    sb.writeln();
+
+    // Pass 2: Populate all fields
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null) continue;
+      final allFields = model.cache.getAllFields(classEntity);
+      for (var ri = 0; ri < table.rows.length; ri++) {
+        final row = table.rows[ri];
+        final varName = 'r_${ti}_$ri';
+        for (var fi = 0; fi < allFields.length; fi++) {
+          final field = allFields[fi];
+          final cellVal = fi < row.values.length ? row.values[fi] : null;
+          _emitEmbeddedGdscriptFieldAssignment(sb, model, data, varName, 'f_${ti}_${ri}_$fi', field, cellVal, row.id, rowVarsByClassAndId);
+        }
+      }
+    }
+    sb.writeln();
+
+    sb.writeln('\tvar path_by_enum: Dictionary = {}');
+    for (final enumEntity in model.cache.allEnums) {
+      if (!enumEntity.autoByFile || enumEntity.values.isEmpty) continue;
+      final mapVar = 'pe_${enumEntity.id}';
+      sb.writeln('\tvar $mapVar: Dictionary = {}');
+      for (final val in enumEntity.values) {
+        sb.writeln('\t$mapVar["${_escapeGdscriptString(val.id)}"] = "${_escapeGdscriptString(val.description)}"');
+      }
+      sb.writeln('\tpath_by_enum["${_escapeGdscriptString(enumEntity.id)}"] = $mapVar');
+    }
+    sb.writeln();
+
+    sb.writeln('\tif root == null:');
+    sb.writeln('\t\troot = ${data.prefix}Root${data.postfix}.new()');
+    sb.writeln();
+    sb.writeln('\troot.created_by = "${_escapeGdscriptString(additionalInfo.user)}"');
+    sb.writeln('\troot.creation_time = "${_escapeGdscriptString(additionalInfo.date)}"');
+    sb.writeln('\troot.initialize(objects_by_ids.values())');
+    sb.writeln('\troot.tables = TablesList.new(tables_dict)');
+    sb.writeln('\troot.path_by_enum = path_by_enum');
+    sb.writeln();
+    sb.writeln('\tvar cache = CacheRoot.new()');
+    sb.writeln('\tfor inst in all_classes:');
+    sb.writeln('\t\tif inst != null and inst.has_method("_on_parsed"):');
+    sb.writeln('\t\t\tinst._on_parsed(root, cache)');
+    sb.writeln();
+    sb.writeln('\treturn root');
+    sb.write('#endregion');
+    return sb.toString();
+  }
 }
 
 enum MetaEntityType {

@@ -76,7 +76,7 @@ abstract class S {
     'use_glam': boolean('rust: use glam geometry types (with local Rect/IRect), false by default'),
     'use_serde': boolean('rust: derive serde Serialize/Deserialize, true by default'),
     'use_fory': boolean('rust: derive fory ForyEnum/ForyStruct, false by default'),
-    'embed_data': boolean('csharp, java, rust: embed all table data directly in code instead of parsing JSON, false by default'),
+    'embed_data': boolean('csharp, java, gdscript, rust: embed all table data directly in code instead of parsing JSON, false by default'),
   }, required: [
     'type'
   ]);

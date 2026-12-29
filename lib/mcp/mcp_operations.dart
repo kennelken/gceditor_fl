@@ -534,7 +534,7 @@ extension McpOperations on McpProject {
     GeneratorType.json: {'indentation'},
     GeneratorType.csharp: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
     GeneratorType.java: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
-    GeneratorType.gdscript: {'prefix', 'postfix'},
+    GeneratorType.gdscript: {'prefix', 'postfix', 'embed_data'},
     GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory', 'embed_data'},
   };
 
@@ -561,6 +561,7 @@ extension McpOperations on McpProject {
       case final GeneratorGdscript generator:
         generator.prefix = option('prefix', generator.prefix);
         generator.postfix = option('postfix', generator.postfix);
+        generator.embedData = args['embed_data'] as bool? ?? generator.embedData;
       case final GeneratorRust generator:
         generator.prefix = option('prefix', generator.prefix);
         generator.postfix = option('postfix', generator.postfix);

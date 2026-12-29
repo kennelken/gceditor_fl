@@ -13,6 +13,9 @@ class GeneratorGdscript extends BaseGenerator {
   @JsonKey(defaultValue: Config.defaultGeneratorGdscriptPostfix)
   String postfix = Config.defaultGeneratorGdscriptPostfix;
 
+  @JsonKey(defaultValue: false)
+  bool embedData = false;
+
   GeneratorGdscript() {
     $type = GeneratorType.gdscript;
   }
