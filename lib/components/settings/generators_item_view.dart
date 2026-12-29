@@ -1,8 +1,7 @@
+import 'package:custom_pop_up_menu/custom_pop_up_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:gceditor/components/properties/primitives/delete_button.dart';
-import 'package:gceditor/components/properties/primitives/drop_down_selector.dart';
 import 'package:gceditor/components/tooltip_wrapper.dart';
-import 'package:gceditor/consts/config.dart';
 import 'package:gceditor/consts/consts.dart';
 import 'package:gceditor/consts/loc.dart';
 import 'package:gceditor/consts/ui_config.dart';
@@ -13,7 +12,6 @@ import 'package:gceditor/model/db/generator_json.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
 import 'package:gceditor/model/model_root.dart';
 import 'package:gceditor/model/state/client_state.dart';
-import 'package:gceditor/model/state/string_wrapper.dart';
 import 'package:gceditor/model/state/style_state.dart';
 import 'package:gceditor/utils/utils.dart';
 
@@ -55,6 +53,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
   late FocusNode _prefixInterfaceFocusNode;
   late TextEditingController _postfixController;
   late FocusNode _postfixFocusNode;
+  late final CustomPopupMenuController _rustOptionsPopupController;
 
   @override
   void initState() {
@@ -88,6 +87,8 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
     _postfixFocusNode = FocusNode();
     _postfixFocusNode.addListener(_handlePostfixFocusChanged);
 
+    _rustOptionsPopupController = CustomPopupMenuController();
+
     providerContainer.read(clientStateProvider).addListener(_handleClientStateChange);
 
     _handleClientStateChange();
@@ -115,6 +116,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
     _prefixController.dispose();
     _prefixInterfaceController.dispose();
     _postfixController.dispose();
+    _rustOptionsPopupController.dispose();
   }
 
   void _handleClientStateChange() {
@@ -351,7 +353,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.namespaceLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 85 * kScale,
               child: TextField(
                 controller: _namespaceController,
                 focusNode: _namespaceFocusNode,
@@ -369,7 +371,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.prefixLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _prefixController,
                 focusNode: _prefixFocusNode,
@@ -387,7 +389,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.prefixInterfaceLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _prefixInterfaceController,
                 focusNode: _prefixInterfaceFocusNode,
@@ -405,7 +407,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.postfixLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _postfixController,
                 focusNode: _postfixFocusNode,
@@ -419,6 +421,13 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               ),
             ),
           ),
+          SizedBox(width: 5 * kScale),
+          _buildOptionsDropdown(() {
+            GeneratorCsharp current() => _generatorCopy as GeneratorCsharp;
+            return [
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
           SizedBox(width: 5 * kScale),
         ];
 
@@ -460,10 +469,16 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
             ),
           ),
           SizedBox(width: 5 * kScale),
+          _buildOptionsDropdown(() {
+            GeneratorGdscript current() => _generatorCopy as GeneratorGdscript;
+            return [
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
+          SizedBox(width: 5 * kScale),
         ];
 
       case GeneratorType.rust:
-        final rustGen = _generatorCopy as GeneratorRust;
         return [
           TooltipWrapper(
             message: Loc.get.prefixLabel,
@@ -501,60 +516,106 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
             ),
           ),
           SizedBox(width: 5 * kScale),
-          TooltipWrapper(
-            message: Loc.get.geometryClassesLabel,
-            child: SizedBox(
-              width: 115 * kScale,
-              child: DropDownSelector<StringWrapper>(
-                label: '',
-                items: Config.generatorRustGeometryClassesList.map((e) => StringWrapper(e)).toList(),
-                selectedItem: StringWrapper(rustGen.geometryClasses),
-                isEnabled: (e) => true,
-                addNull: false,
-                showTooltip: false,
-                showSearchBox: false,
-                height: GeneratorsItemView.itemHeight,
-                inputDecoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
-                  contentPadding: EdgeInsets.only(left: 4 * kScale),
-                ),
-                onValueChanged: (val) {
-                  if (val != null && val.value != rustGen.geometryClasses) {
-                    rustGen.geometryClasses = val.value;
-                    widget.onChange(_generatorCopy);
-                  }
-                },
-              ),
-            ),
-          ),
-          SizedBox(width: 5 * kScale),
-          TooltipWrapper(
-            message: Loc.get.jsonSerializerLabel,
-            child: SizedBox(
-              width: 85 * kScale,
-              child: DropDownSelector<StringWrapper>(
-                label: '',
-                items: Config.generatorRustJsonSerializerList.map((e) => StringWrapper(e)).toList(),
-                selectedItem: StringWrapper(rustGen.jsonSerializer),
-                isEnabled: (e) => true,
-                addNull: false,
-                showTooltip: false,
-                showSearchBox: false,
-                height: GeneratorsItemView.itemHeight,
-                inputDecoration: kStyle.kInputTextStyleSettingsProperties.copyWith(
-                  contentPadding: EdgeInsets.only(left: 4 * kScale),
-                ),
-                onValueChanged: (val) {
-                  if (val != null && val.value != rustGen.jsonSerializer) {
-                    rustGen.jsonSerializer = val.value;
-                    widget.onChange(_generatorCopy);
-                  }
-                },
-              ),
-            ),
-          ),
+          _buildOptionsDropdown(() {
+            GeneratorRust current() => _generatorCopy as GeneratorRust;
+            return [
+              (label: 'bevy_math', get: () => current().useBevyMath, set: (v) => current().useBevyMath = v),
+              (label: 'glam', get: () => current().useGlam, set: (v) => current().useGlam = v),
+              (label: 'serde', get: () => current().useSerde, set: (v) => current().useSerde = v),
+              (label: 'Fory', get: () => current().useFory, set: (v) => current().useFory = v),
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
           SizedBox(width: 5 * kScale),
         ];
     }
+  }
+
+  Widget _buildOptionsDropdown(List<({String label, bool Function() get, void Function(bool) set})> Function() getOptions) {
+    final options = getOptions();
+    final enabledCount = options.where((o) => o.get()).length;
+    final totalCount = options.length;
+
+    return CustomPopupMenu(
+      arrowColor: kColorAccentBlue2,
+      controller: _rustOptionsPopupController,
+      pressType: PressType.singleClick,
+      menuBuilder: () {
+        return StatefulBuilder(
+          builder: (context, setPopupState) {
+            final currentOptions = getOptions();
+            return Container(
+              width: 165 * kScale,
+              padding: EdgeInsets.symmetric(vertical: 4 * kScale),
+              decoration: BoxDecoration(
+                color: kColorAccentBlue2,
+                borderRadius: BorderRadius.circular(4 * kScale),
+                boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: currentOptions.map((opt) {
+                  void toggle() {
+                    opt.set(!opt.get());
+                    setPopupState(() {});
+                    setState(() {});
+                    widget.onChange(BaseGenerator.decode(BaseGenerator.encode(_generatorCopy).clone()));
+                  }
+
+                  return InkWell(
+                    onTap: toggle,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 8 * kScale, vertical: 4 * kScale),
+                      child: Row(
+                        children: [
+                          kStyle.wrapCheckbox(
+                            Checkbox(
+                              value: opt.get(),
+                              onChanged: (_) => toggle(),
+                            ),
+                          ),
+                          SizedBox(width: 6 * kScale),
+                          Expanded(
+                            child: Text(
+                              opt.label,
+                              style: kStyle.kTextExtraSmall.copyWith(color: kTextColorLight),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+          },
+        );
+      },
+      child: Container(
+        height: GeneratorsItemView.itemHeight,
+        padding: EdgeInsets.symmetric(horizontal: 8 * kScale),
+        decoration: BoxDecoration(
+          color: kColorPrimary,
+          borderRadius: BorderRadius.circular(4 * kScale),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Options ($enabledCount/$totalCount)',
+              style: kStyle.kTextExtraSmall.copyWith(color: kTextColorLight),
+            ),
+            SizedBox(width: 4 * kScale),
+            Icon(
+              Icons.arrow_drop_down,
+              size: 16 * kScale,
+              color: kTextColorLight,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _handleDeleteClick() {

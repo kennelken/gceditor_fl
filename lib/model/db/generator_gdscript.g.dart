@@ -12,7 +12,8 @@ GeneratorGdscript _$GeneratorGdscriptFromJson(Map<String, dynamic> json) =>
       ..fileName = json['fileName'] as String
       ..fileExtension = json['fileExtension'] as String
       ..prefix = json['prefix'] as String? ?? 'Model'
-      ..postfix = json['postfix'] as String? ?? '';
+      ..postfix = json['postfix'] as String? ?? ''
+      ..embedData = json['embedData'] as bool? ?? false;
 
 Map<String, dynamic> _$GeneratorGdscriptToJson(GeneratorGdscript instance) {
   final val = <String, dynamic>{};
@@ -28,6 +29,7 @@ Map<String, dynamic> _$GeneratorGdscriptToJson(GeneratorGdscript instance) {
   val['fileExtension'] = instance.fileExtension;
   val['prefix'] = instance.prefix;
   val['postfix'] = instance.postfix;
+  val['embedData'] = instance.embedData;
   return val;
 }
 

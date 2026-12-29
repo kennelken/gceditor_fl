@@ -19,6 +19,9 @@ class GeneratorCsharp extends BaseGenerator {
   @JsonKey(defaultValue: Config.defaultGeneratorCsharpPostfix)
   String postfix = Config.defaultGeneratorCsharpPostfix;
 
+  @JsonKey(defaultValue: false)
+  bool embedData = false;
+
   GeneratorCsharp() {
     $type = GeneratorType.csharp;
   }

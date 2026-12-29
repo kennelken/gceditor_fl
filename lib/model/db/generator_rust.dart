@@ -13,11 +13,20 @@ class GeneratorRust extends BaseGenerator {
   @JsonKey(defaultValue: Config.defaultGeneratorRustPostfix)
   String postfix = Config.defaultGeneratorRustPostfix;
 
-  @JsonKey(defaultValue: Config.defaultGeneratorRustGeometryClasses)
-  String geometryClasses = Config.defaultGeneratorRustGeometryClasses;
+  @JsonKey(defaultValue: true)
+  bool useBevyMath = true;
 
-  @JsonKey(defaultValue: Config.defaultGeneratorRustJsonSerializer)
-  String jsonSerializer = Config.defaultGeneratorRustJsonSerializer;
+  @JsonKey(defaultValue: false)
+  bool useGlam = false;
+
+  @JsonKey(defaultValue: true)
+  bool useSerde = true;
+
+  @JsonKey(defaultValue: false)
+  bool useFory = false;
+
+  @JsonKey(defaultValue: false)
+  bool embedData = false;
 
   GeneratorRust() {
     $type = GeneratorType.rust;

@@ -14,7 +14,8 @@ GeneratorJava _$GeneratorJavaFromJson(Map<String, dynamic> json) =>
       ..namespace = json['namespace'] as String? ?? 'Gceditor.Model'
       ..prefix = json['prefix'] as String? ?? 'Model'
       ..prefixInterface = json['prefixInterface'] as String? ?? 'IModel'
-      ..postfix = json['postfix'] as String? ?? '';
+      ..postfix = json['postfix'] as String? ?? ''
+      ..embedData = json['embedData'] as bool? ?? false;
 
 Map<String, dynamic> _$GeneratorJavaToJson(GeneratorJava instance) {
   final val = <String, dynamic>{};
@@ -32,6 +33,7 @@ Map<String, dynamic> _$GeneratorJavaToJson(GeneratorJava instance) {
   val['prefix'] = instance.prefix;
   val['prefixInterface'] = instance.prefixInterface;
   val['postfix'] = instance.postfix;
+  val['embedData'] = instance.embedData;
   return val;
 }
 

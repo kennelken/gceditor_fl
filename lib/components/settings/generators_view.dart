@@ -27,6 +27,7 @@ class GeneratorsView extends StatefulWidget {
 
 class GeneratorsViewState extends State<GeneratorsView> {
   late List<BaseGenerator> generators;
+  late List<Key> _itemKeys;
   late final CustomPopupMenuController _addNewGeneratorPopupController;
   late final ScrollController _listScrollController;
 
@@ -34,6 +35,7 @@ class GeneratorsViewState extends State<GeneratorsView> {
   void initState() {
     super.initState();
     generators = _cloneValues(clientModel.settings.generators!);
+    _itemKeys = List.generate(generators.length, (_) => UniqueKey());
     _addNewGeneratorPopupController = CustomPopupMenuController();
     _listScrollController = ScrollController();
   }
@@ -103,7 +105,7 @@ class GeneratorsViewState extends State<GeneratorsView> {
                       onReorder: _handleGeneratorsReorder,
                       itemBuilder: (context, index) {
                         return GeneratorsItemView(
-                          key: ValueKey(generators[index].hashCode),
+                          key: _itemKeys[index],
                           generator: generators[index],
                           index: index,
                           onChange: (generator) => _handleGeneratorChanged(index, generator),
@@ -128,8 +130,10 @@ class GeneratorsViewState extends State<GeneratorsView> {
   void _handleGeneratorsReorder(int oldIndex, int newIndex) {
     setState(() {
       generators.insert(newIndex, generators[oldIndex]);
+      _itemKeys.insert(newIndex, _itemKeys[oldIndex]);
       final newIndexes = Utils.getModifiedIndexesAfterReordering(oldIndex, newIndex);
       generators.removeAt(newIndexes.oldValue!);
+      _itemKeys.removeAt(newIndexes.oldValue!);
       _saveGeneratorsList();
     });
   }
@@ -148,6 +152,7 @@ class GeneratorsViewState extends State<GeneratorsView> {
       final generatorsCopy = _cloneValues(generators);
       generatorsCopy.removeAt(index);
       generators = generatorsCopy;
+      _itemKeys.removeAt(index);
       _saveGeneratorsList();
     });
   }
@@ -158,6 +163,7 @@ class GeneratorsViewState extends State<GeneratorsView> {
         final generatorsCopy = _cloneValues(generators);
         generatorsCopy.add(DbModelFactory.generator(generatorType));
         generators = generatorsCopy;
+        _itemKeys.add(UniqueKey());
         _saveGeneratorsList();
 
         _listScrollController.animateTo(

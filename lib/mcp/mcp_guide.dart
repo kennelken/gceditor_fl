@@ -84,17 +84,18 @@ Configured by update_settings (`generators` replaces the whole list) and execute
 | type | default file | options |
 |---|---|---|
 | json | ModelRoot.json | indentation |
-| csharp | ModelRoot.cs | namespace, prefix, prefix_interface, postfix |
-| java | ModelRoot.java | namespace, prefix, prefix_interface, postfix |
-| gdscript | ModelRoot.gd | prefix, postfix |
-| rust | ModelRoot.rs | prefix, postfix |
+| csharp | ModelRoot.cs | namespace, prefix, prefix_interface, postfix, embed_data |
+| java | ModelRoot.java | namespace, prefix, prefix_interface, postfix, embed_data |
+| gdscript | ModelRoot.gd | prefix, postfix, embed_data |
+| rust | ModelRoot.rs | prefix, postfix, use_bevy_math, use_glam, use_serde, use_fory, embed_data |
 
 - `json` exports the data. The code generators export the classes and the parser of that json, so a project normally has the json generator plus one per language.
 - prefix/postfix are added to the generated class names: class `Item` becomes `ModelItem` by default.
 - The Java file must be named after its root class: prefix + "Root" + postfix, i.e. `ModelRoot` by default.
-- export_list of a class generates a list with all its items in every language, export_list of a table only in C# and Java.
+- export_list of a class generates a list with all its items in every language, export_list of a table in C#, Java, and Rust.
 - The "export" flag of a field is stored in the project, but the current generators ignore it.
 - GDScript does not support interfaces. Rust turns reference types into structs, GDScript turns value types into classes.
+- Rust: `use_serde: false` omits `serde` derives, while `serde_json` is still used by `parse_with_context`.
 - A file is rewritten only if its payload has changed.
 - C# usage: `var config = ModelRoot.Parse(jsonText);`''',
   'enums_from_files': '''

@@ -1722,14 +1722,14 @@ class DbModelUtils {
   static dynamic convertToSimpleFormat(ClassFieldType type, dynamic value) {
     if (value == null) return null;
     if (value is! String) {
-      if (value is Vector2) return '${value.x};${value.y}';
-      if (value is Vector2Int) return '${value.x};${value.y}';
-      if (value is Vector3) return '${value.x};${value.y};${value.z}';
-      if (value is Vector3Int) return '${value.x};${value.y};${value.z}';
-      if (value is Vector4) return '${value.x};${value.y};${value.z};${value.w}';
-      if (value is Vector4Int) return '${value.x};${value.y};${value.z};${value.w}';
-      if (value is Rectangle) return '${value.x};${value.y};${value.width};${value.height}';
-      if (value is RectangleInt) return '${value.x};${value.y};${value.width};${value.height}';
+      if (value is Vector2) return [value.x, value.y];
+      if (value is Vector2Int) return [value.x, value.y];
+      if (value is Vector3) return [value.x, value.y, value.z];
+      if (value is Vector3Int) return [value.x, value.y, value.z];
+      if (value is Vector4) return [value.x, value.y, value.z, value.w];
+      if (value is Vector4Int) return [value.x, value.y, value.z, value.w];
+      if (value is Rectangle) return [value.x, value.y, value.width, value.height];
+      if (value is RectangleInt) return [value.x, value.y, value.width, value.height];
       if (value is DateTime) return value.millisecondsSinceEpoch;
       if (value is Duration) return value.inMilliseconds;
       return value;
@@ -1744,28 +1744,28 @@ class DbModelUtils {
         return duration?.inMilliseconds;
       case ClassFieldType.vector2:
         final v = DbModelUtils.parseVector2(value);
-        return v != null ? '${v.x};${v.y}' : value;
+        return v != null ? [v.x, v.y] : value;
       case ClassFieldType.vector2Int:
         final v = DbModelUtils.parseVector2Int(value);
-        return v != null ? '${v.x};${v.y}' : value;
+        return v != null ? [v.x, v.y] : value;
       case ClassFieldType.vector3:
         final v = DbModelUtils.parseVector3(value);
-        return v != null ? '${v.x};${v.y};${v.z}' : value;
+        return v != null ? [v.x, v.y, v.z] : value;
       case ClassFieldType.vector3Int:
         final v = DbModelUtils.parseVector3Int(value);
-        return v != null ? '${v.x};${v.y};${v.z}' : value;
+        return v != null ? [v.x, v.y, v.z] : value;
       case ClassFieldType.vector4:
         final v = DbModelUtils.parseVector4(value);
-        return v != null ? '${v.x};${v.y};${v.z};${v.w}' : value;
+        return v != null ? [v.x, v.y, v.z, v.w] : value;
       case ClassFieldType.vector4Int:
         final v = DbModelUtils.parseVector4Int(value);
-        return v != null ? '${v.x};${v.y};${v.z};${v.w}' : value;
+        return v != null ? [v.x, v.y, v.z, v.w] : value;
       case ClassFieldType.rectangle:
         final v = DbModelUtils.parseRectangle(value);
-        return v != null ? '${v.x};${v.y};${v.width};${v.height}' : value;
+        return v != null ? [v.x, v.y, v.width, v.height] : value;
       case ClassFieldType.rectangleInt:
         final v = DbModelUtils.parseRectangleInt(value);
-        return v != null ? '${v.x};${v.y};${v.width};${v.height}' : value;
+        return v != null ? [v.x, v.y, v.width, v.height] : value;
       default:
         return value;
     }

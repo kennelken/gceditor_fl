@@ -235,8 +235,10 @@ class DbModelFactory {
           ..fileExtension = Config.defaultGeneratorRustFileExtension
           ..prefix = Config.defaultGeneratorRustPrefix
           ..postfix = Config.defaultGeneratorRustPostfix
-          ..geometryClasses = Config.defaultGeneratorRustGeometryClasses
-          ..jsonSerializer = Config.defaultGeneratorRustJsonSerializer;
+          ..useBevyMath = true
+          ..useGlam = false
+          ..useSerde = true
+          ..useFory = false;
     }
   }
 }
