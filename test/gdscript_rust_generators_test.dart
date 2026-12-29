@@ -1145,5 +1145,85 @@ void main() {
       tempDir.deleteSync(recursive: true);
     }
   });
+
+  test('Rust generator renames typed row-ID struct to RowId when item-reference enum <Class>Id exists', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_rowid_collision_');
+    try {
+      final dbModel = DbModel();
+      dbModel.classes.clear();
+      dbModel.tables.clear();
+
+      final familyEnum = ClassMetaEntityEnum()
+        ..id = 'WeaponFamilyId'
+        ..values = [
+          EnumValue()..id = 'Rifle',
+          EnumValue()..id = 'Pistol',
+        ];
+
+      final familyClass = ClassMetaEntity()
+        ..id = 'WeaponFamily'
+        ..classType = ClassType.referenceType
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'Name'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+        ];
+
+      final weaponClass = ClassMetaEntity()
+        ..id = 'Weapon'
+        ..classType = ClassType.referenceType
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'Family'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'WeaponFamily'),
+        ];
+
+      dbModel.classes.addAll([familyEnum, familyClass, weaponClass]);
+      dbModel.tables.addAll([
+        TableMetaEntity()
+          ..id = 'WeaponFamilies'
+          ..classId = 'WeaponFamily'
+          ..rows = [
+            DataTableRow()
+              ..id = 'Rifle'
+              ..values = [DataTableCellValue.simple('Rifle')],
+          ],
+        TableMetaEntity()
+          ..id = 'Weapons'
+          ..classId = 'Weapon'
+          ..rows = [
+            DataTableRow()
+              ..id = 'ak47'
+              ..values = [DataTableCellValue.simple('Rifle')],
+          ],
+      ]);
+      dbModel.cache.invalidate();
+
+      final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-30T00:00:00Z', user: 'test_user');
+
+      for (final embed in [false, true]) {
+        final rustGen = GeneratorRust()
+          ..prefix = 'Model'
+          ..postfix = ''
+          ..fileName = embed ? 'model_embed' : 'model_json'
+          ..fileExtension = 'rs'
+          ..useBevyMath = false
+          ..useGlam = false
+          ..useSerde = false
+          ..useFory = false
+          ..embedData = embed;
+        final res = await GeneratorRustRunner().execute(tempDir.path, dbModel, rustGen, additionalInfo);
+        expect(res.success, isTrue, reason: res.error);
+        final code = File('${tempDir.path}/${rustGen.fileName}.rs').readAsStringSync();
+        expect(code.contains('pub enum ModelWeaponFamilyId {'), isTrue);
+        expect(code.contains('pub struct ModelWeaponFamilyId {'), isFalse);
+        expect(code.contains('pub struct ModelWeaponFamilyRowId {'), isTrue);
+        expect(code.contains('pub family: Option<ModelWeaponFamilyRowId>,'), isTrue);
+        expect(code.contains('ModelWeaponFamilyRowId::new('), isTrue);
+      }
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
 }
 

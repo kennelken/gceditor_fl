@@ -470,6 +470,12 @@ impl ${pair.$1} {
     return sb.toString();
   }
 
+  String _typedIdStructName(DbModel model, GeneratorRust data, String classId) {
+    final hasConflictingEnum = model.cache.allEnums.any((e) => e.id == '${classId}Id');
+    final suffix = hasConflictingEnum ? 'RowId' : 'Id';
+    return '${data.prefix}$classId${data.postfix}$suffix';
+  }
+
   String? _getTypedIdType(DbModel model, GeneratorRust data, String targetClassId) {
     final targetClass = model.cache.getEntity(targetClassId);
     if (targetClass is! ClassMetaEntity ||
@@ -479,7 +485,7 @@ impl ${pair.$1} {
     }
     if (model.cache.allDataTables.any((t) => t.classId == targetClass.id) ||
         _getImplementingTableClasses(model, targetClass).isNotEmpty) {
-      return '${data.prefix}${targetClass.id}${data.postfix}Id';
+      return _typedIdStructName(model, data, targetClass.id);
     }
     return null;
   }
@@ -490,7 +496,7 @@ impl ${pair.$1} {
       if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
         continue;
       }
-      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final idName = _typedIdStructName(model, data, classEntity.id);
       final tables = model.cache.allDataTables.where((t) => t.classId == classEntity.id).toList();
       if (tables.isNotEmpty) {
         final className = '${data.prefix}${classEntity.id}${data.postfix}';
@@ -533,7 +539,7 @@ impl ${pair.$1} {
         sb.writeln(_unionDerive(data));
         sb.writeln('pub enum $idName {');
         for (final tc in implementingTables) {
-          final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+          final tcIdName = _typedIdStructName(model, data, tc.id);
           sb.writeln('${_indent}${tc.id}($tcIdName),');
         }
         sb.writeln('}');
@@ -555,7 +561,7 @@ impl ${pair.$1} {
           sb.writeln('${_indent}${_indent}match value {');
           for (var vi = 0; vi < implementingTables.length; vi++) {
             final tc = implementingTables[vi];
-            final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+            final tcIdName = _typedIdStructName(model, data, tc.id);
             sb.writeln('${_indent}${_indent}${_indent}Self::${tc.id}(id) => {');
             sb.writeln('${_indent}${_indent}${_indent}${_indent}<u16 as fory::Serializer>::write_data(&$vi, context)?;');
             sb.writeln('${_indent}${_indent}${_indent}${_indent}<$tcIdName as fory::Serializer>::write_data(id, context)');
@@ -568,7 +574,7 @@ impl ${pair.$1} {
           sb.writeln('${_indent}${_indent}match tag {');
           for (var vi = 0; vi < implementingTables.length; vi++) {
             final tc = implementingTables[vi];
-            final tcIdName = '${data.prefix}${tc.id}${data.postfix}Id';
+            final tcIdName = _typedIdStructName(model, data, tc.id);
             sb.writeln('${_indent}${_indent}${_indent}$vi => Ok(Self::${tc.id}(<$tcIdName as fory::Serializer>::read_data(context)?)),');
           }
           sb.writeln('${_indent}${_indent}${_indent}_ => Err(fory::Error::invalid_data(format!("Unknown $idName tag: {tag}"))),');
@@ -588,7 +594,7 @@ impl ${pair.$1} {
       if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
         continue;
       }
-      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final idName = _typedIdStructName(model, data, classEntity.id);
       final tables = model.cache.allDataTables.where((t) => t.classId == classEntity.id).toList();
       if (tables.isNotEmpty) {
         final className = '${data.prefix}${classEntity.id}${data.postfix}';
@@ -653,7 +659,7 @@ impl ${pair.$1} {
     }
     for (final classEntity in model.cache.allClasses) {
       if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) continue;
-      final idName = '${data.prefix}${classEntity.id}${data.postfix}Id';
+      final idName = _typedIdStructName(model, data, classEntity.id);
       final hasDirectTable = model.cache.allDataTables.any((t) => t.classId == classEntity.id);
       if (hasDirectTable) {
         reg(idName);
@@ -1306,7 +1312,7 @@ impl ${pair.$1} {
 
   String _resolveTypedIdExpr(DbModel model, GeneratorRust data, String targetClassId, String idVar) {
     final tables = model.cache.allDataTables.where((t) => t.classId == targetClassId).toList();
-    final idType = '${data.prefix}$targetClassId${data.postfix}Id';
+    final idType = _typedIdStructName(model, data, targetClassId);
     if (tables.isNotEmpty) {
       final lower = targetClassId.toLowerCase();
       if (tables.length == 1) {
@@ -1320,7 +1326,7 @@ impl ${pair.$1} {
     for (var i = 0; i < implementing.length; i++) {
       final tc = implementing[i];
       final tcLower = tc.id.toLowerCase();
-      final tcIdType = '${data.prefix}${tc.id}${data.postfix}Id';
+      final tcIdType = _typedIdStructName(model, data, tc.id);
       final tcTables = model.cache.allDataTables.where((t) => t.classId == tc.id).length;
       final ctor = tcTables == 1 ? '$tcIdType::new(idx as u32)' : '$tcIdType::new(ti as u16, idx as u32)';
       final cond = i == 0 ? 'if' : 'else if';
@@ -2655,7 +2661,7 @@ fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut Parser
   }) {
     if (refId == null || refId.isEmpty) return wrapSome ? 'None' : null;
     final tables = model.cache.allDataTables.where((t) => t.classId == targetClassId).toList();
-    final idType = '${data.prefix}$targetClassId${data.postfix}Id';
+    final idType = _typedIdStructName(model, data, targetClassId);
     if (tables.isNotEmpty) {
       final loc = rowIndexByClassAndId[targetClassId]?[refId];
       if (loc == null) return wrapSome ? 'None' : null;
@@ -2667,7 +2673,7 @@ fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut Parser
     for (final tc in _getImplementingTableClasses(model, targetEntity)) {
       final loc = rowIndexByClassAndId[tc.id]?[refId];
       if (loc != null) {
-        final tcIdType = '${data.prefix}${tc.id}${data.postfix}Id';
+        final tcIdType = _typedIdStructName(model, data, tc.id);
         final tcTablesCount = model.cache.allDataTables.where((t) => t.classId == tc.id).length;
         final ctor = tcTablesCount == 1 ? '$tcIdType::new(${loc.rowIdx})' : '$tcIdType::new(${loc.tableIdx}, ${loc.rowIdx})';
         final expr = '$idType::${tc.id}($ctor)';
