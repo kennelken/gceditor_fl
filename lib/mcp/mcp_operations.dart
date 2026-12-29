@@ -532,10 +532,10 @@ extension McpOperations on McpProject {
 
   static const _generatorOptions = {
     GeneratorType.json: {'indentation'},
-    GeneratorType.csharp: {'namespace', 'prefix', 'prefix_interface', 'postfix'},
-    GeneratorType.java: {'namespace', 'prefix', 'prefix_interface', 'postfix'},
+    GeneratorType.csharp: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
+    GeneratorType.java: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
     GeneratorType.gdscript: {'prefix', 'postfix'},
-    GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory'},
+    GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory', 'embed_data'},
   };
 
   BaseGenerator _buildGenerator(JsonMap args) {
@@ -557,6 +557,7 @@ extension McpOperations on McpProject {
         generator.prefix = option('prefix', generator.prefix);
         generator.prefixInterface = option('prefix_interface', generator.prefixInterface);
         generator.postfix = option('postfix', generator.postfix);
+        generator.embedData = args['embed_data'] as bool? ?? generator.embedData;
       case final GeneratorGdscript generator:
         generator.prefix = option('prefix', generator.prefix);
         generator.postfix = option('postfix', generator.postfix);
@@ -567,6 +568,7 @@ extension McpOperations on McpProject {
         generator.useGlam = args['use_glam'] as bool? ?? generator.useGlam;
         generator.useSerde = args['use_serde'] as bool? ?? generator.useSerde;
         generator.useFory = args['use_fory'] as bool? ?? generator.useFory;
+        generator.embedData = args['embed_data'] as bool? ?? generator.embedData;
     }
     return result;
   }

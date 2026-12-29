@@ -353,7 +353,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.namespaceLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 85 * kScale,
               child: TextField(
                 controller: _namespaceController,
                 focusNode: _namespaceFocusNode,
@@ -371,7 +371,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.prefixLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _prefixController,
                 focusNode: _prefixFocusNode,
@@ -389,7 +389,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.prefixInterfaceLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _prefixInterfaceController,
                 focusNode: _prefixInterfaceFocusNode,
@@ -407,7 +407,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
           TooltipWrapper(
             message: Loc.get.postfixLabel,
             child: SizedBox(
-              width: 100 * kScale,
+              width: 75 * kScale,
               child: TextField(
                 controller: _postfixController,
                 focusNode: _postfixFocusNode,
@@ -421,6 +421,13 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               ),
             ),
           ),
+          SizedBox(width: 5 * kScale),
+          _buildOptionsDropdown(() {
+            GeneratorCsharp current() => _generatorCopy as GeneratorCsharp;
+            return [
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
           SizedBox(width: 5 * kScale),
         ];
 
@@ -502,20 +509,23 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
             ),
           ),
           SizedBox(width: 5 * kScale),
-          _buildRustOptionsDropdown(),
+          _buildOptionsDropdown(() {
+            GeneratorRust current() => _generatorCopy as GeneratorRust;
+            return [
+              (label: 'bevy_math', get: () => current().useBevyMath, set: (v) => current().useBevyMath = v),
+              (label: 'glam', get: () => current().useGlam, set: (v) => current().useGlam = v),
+              (label: 'serde', get: () => current().useSerde, set: (v) => current().useSerde = v),
+              (label: 'Fory', get: () => current().useFory, set: (v) => current().useFory = v),
+              (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
+            ];
+          }),
           SizedBox(width: 5 * kScale),
         ];
     }
   }
 
-  Widget _buildRustOptionsDropdown() {
-    GeneratorRust currentRustGen() => _generatorCopy as GeneratorRust;
-    final options = <({String label, bool Function() get, void Function(bool) set})>[
-      (label: 'bevy_math', get: () => currentRustGen().useBevyMath, set: (v) => currentRustGen().useBevyMath = v),
-      (label: 'glam', get: () => currentRustGen().useGlam, set: (v) => currentRustGen().useGlam = v),
-      (label: 'serde', get: () => currentRustGen().useSerde, set: (v) => currentRustGen().useSerde = v),
-      (label: 'Fory', get: () => currentRustGen().useFory, set: (v) => currentRustGen().useFory = v),
-    ];
+  Widget _buildOptionsDropdown(List<({String label, bool Function() get, void Function(bool) set})> Function() getOptions) {
+    final options = getOptions();
     final enabledCount = options.where((o) => o.get()).length;
     final totalCount = options.length;
 
@@ -526,6 +536,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
       menuBuilder: () {
         return StatefulBuilder(
           builder: (context, setPopupState) {
+            final currentOptions = getOptions();
             return Container(
               width: 165 * kScale,
               padding: EdgeInsets.symmetric(vertical: 4 * kScale),
@@ -537,7 +548,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: options.map((opt) {
+                children: currentOptions.map((opt) {
                   void toggle() {
                     opt.set(!opt.get());
                     setPopupState(() {});

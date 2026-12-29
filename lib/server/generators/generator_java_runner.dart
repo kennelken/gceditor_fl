@@ -7,9 +7,12 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_csharp.dart';
+import 'package:gceditor/model/state/custom_data_classes.dart';
+import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/utils/utils.dart';
 
 import '../../model/db/generator_java.dart';
@@ -31,6 +34,9 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
   static const _paramDate = 'date';
   static const _paramUser = 'user';
   static const _paramJsonParser = 'json';
+  static const _paramHeaderComments = 'headerComments';
+  static const _paramJsonImports = 'jsonImports';
+  static const _paramParserContextSection = 'parserContextSection';
 
   static const _paramClass = 'class';
   static const _paramParentClass = 'parentClass';
@@ -79,18 +85,52 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
           _paramPostfix: data.postfix,
           _paramClasses: _getClasses(model, data),
           _paramItemsLists: _getItemsLists(model, data),
-          _paramJsonParser: _parserTemplate.format(
-            {
-              _paramPrefix: data.prefix,
-              _paramPrefixInterface: data.prefixInterface,
-              _paramPostfix: data.postfix,
-              _paramListInstantiate: _getListInstantiate(model, data),
-              _paramAssignValueCases: _getAssignValuesCases(model, data),
-              _paramMaxStructDepth: _getMaxStructDepth(model, 3),
-              _paramTableClassMap: _getTableClassMap(model, data),
-              _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
-            },
-          ),
+          _paramHeaderComments: data.embedData
+              ? '/** Usage:\n *  var modelRoot = ${data.prefix}Root${data.postfix}.Create();\n */'
+              : '/** Dependencies:\n *  https://github.com/FasterXML/jackson (fasterxml.jackson.core.databind) is required for this parser to work\n *\n *  Usage:\n *  var modelRoot = new ${data.prefix}Root${data.postfix}();\n *  ${data.prefix}Root${data.postfix}.GceditorJsonParser.Parse(str, modelRoot, errorData -> HandleError(errorData));\n */',
+          _paramJsonImports: data.embedData ? '' : 'import com.fasterxml.jackson.databind.ObjectMapper;\n',
+          _paramParserContextSection: data.embedData
+              ? ''
+              : '''    public static class ParserContext
+    {
+        public Consumer<ErrorData> onError;
+
+        public ParserContext()
+        {
+            this(null);
+        }
+
+        public ParserContext(Consumer<ErrorData> onError)
+        {
+            this.onError = onError != null ? onError : GceditorJsonParser::DefaultOnError;
+        }
+
+        public void logError(String message)
+        {
+            logError(message, null, null);
+        }
+
+        public void logError(String message, IIdentifiable entity, Exception exception)
+        {
+            if (onError != null)
+                onError.accept(new ErrorData(entity, exception, message));
+        }
+    }
+''',
+          _paramJsonParser: data.embedData
+              ? _getEmbeddedJavaCreateSection(model, data, additionalInfo)
+              : _parserTemplate.format(
+                  {
+                    _paramPrefix: data.prefix,
+                    _paramPrefixInterface: data.prefixInterface,
+                    _paramPostfix: data.postfix,
+                    _paramListInstantiate: _getListInstantiate(model, data),
+                    _paramAssignValueCases: _getAssignValuesCases(model, data),
+                    _paramMaxStructDepth: _getMaxStructDepth(model, 3),
+                    _paramTableClassMap: _getTableClassMap(model, data),
+                    _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
+                  },
+                ),
           _paramListItemsListsAssignment: _getListItemsListAssignment(model, data),
           _paramListItemsListsDeclarations: _getListItemsListsDeclarations(model, data),
           _paramTablesListDeclarations: _getTablesListDeclarations(model, data),
@@ -911,17 +951,10 @@ ${_makeSummary(' */', indentDepth, false)}''';
 // {${_paramDate}}
 // by {${_paramUser}}
 
-/** Dependencies:
- *  https://github.com/FasterXML/jackson (fasterxml.jackson.core.databind) is required for this parser to work
- *
- *  Usage:
- *  var modelRoot = new ModelRoot();
- *  ModelRoot.GceditorJsonParser.Parse(str, modelRoot, errorData -> HandleError(errorData));
- */
+{${_paramHeaderComments}}
 
 {${_paramNamespaceStart}}
-import com.fasterxml.jackson.databind.ObjectMapper;
-
+{${_paramJsonImports}}
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -1079,31 +1112,7 @@ public class {${_paramPrefix}}Root{${_paramPostfix}}
         }
     }
 
-    public static class ParserContext
-    {
-        public Consumer<ErrorData> onError;
-
-        public ParserContext()
-        {
-            this(null);
-        }
-
-        public ParserContext(Consumer<ErrorData> onError)
-        {
-            this.onError = onError != null ? onError : GceditorJsonParser::DefaultOnError;
-        }
-
-        public void logError(String message)
-        {
-            logError(message, null, null);
-        }
-
-        public void logError(String message, IIdentifiable entity, Exception exception)
-        {
-            if (onError != null)
-                onError.accept(new ErrorData(entity, exception, message));
-        }
-    }
+{${_paramParserContextSection}}
 
     public static class ItemsLists
     {{${_paramListItemsListsDeclarations}}
@@ -1938,6 +1947,353 @@ class RectangleInt {
 
 {${_paramGetPathByEnumOverloads}}    }
 ''';
+
+  String _escapeJavaString(String s) {
+    return s
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r')
+        .replaceAll('\t', '\\t')
+        .replaceAll('\x00', '\\0');
+  }
+
+  String _formatJavaFloat(dynamic value) {
+    final d = value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0.0;
+    if (d.isNaN || d.isInfinite) return '0.0';
+    return d.toString();
+  }
+
+  int _parseIntVal(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  bool _parseBoolVal(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value == 1;
+    final s = value?.toString().toLowerCase() ?? '';
+    return s == 'true' || s == '1';
+  }
+
+  String _getJavaBoxedTypeName(DbModel model, GeneratorCsharp data, ClassFieldDescriptionDataInfo typeInfo) {
+    switch (typeInfo.type) {
+      case ClassFieldType.bool:
+        return 'Boolean';
+      case ClassFieldType.int:
+        return 'Integer';
+      case ClassFieldType.long:
+      case ClassFieldType.color:
+        return 'Long';
+      case ClassFieldType.float:
+        return 'Float';
+      case ClassFieldType.double:
+        return 'Double';
+      case ClassFieldType.string:
+      case ClassFieldType.text:
+      case ClassFieldType.undefined:
+        return 'String';
+      case ClassFieldType.date:
+        return 'Instant';
+      case ClassFieldType.duration:
+        return 'Duration';
+      case ClassFieldType.vector2:
+        return 'Vector2';
+      case ClassFieldType.vector2Int:
+        return 'Vector2Int';
+      case ClassFieldType.vector3:
+        return 'Vector3';
+      case ClassFieldType.vector3Int:
+        return 'Vector3Int';
+      case ClassFieldType.vector4:
+        return 'Vector4';
+      case ClassFieldType.vector4Int:
+        return 'Vector4Int';
+      case ClassFieldType.rectangle:
+        return 'Rectangle';
+      case ClassFieldType.rectangleInt:
+        return 'RectangleInt';
+      case ClassFieldType.reference:
+        final entity = model.cache.getEntity(typeInfo.classId!);
+        if (entity is ClassMetaEntityEnum) {
+          return '${data.prefix}${typeInfo.classId}${data.postfix}';
+        }
+        if (entity is ClassMetaEntity && entity.classType == ClassType.interface) {
+          return '${data.prefixInterface}${typeInfo.classId}${data.postfix}';
+        }
+        return '${data.prefix}${typeInfo.classId}${data.postfix}';
+      default:
+        return 'Object';
+    }
+  }
+
+  String? _findEmbeddedRowVar(
+    DbModel model,
+    String targetClassId,
+    String? refId,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    if (refId == null || refId.isEmpty) return null;
+    final direct = rowVarsByClassAndId[targetClassId]?[refId];
+    if (direct != null) return direct;
+
+    final targetEntity = model.cache.getEntity(targetClassId) as ClassMetaEntity?;
+    if (targetEntity == null) return null;
+
+    for (final cls in model.cache.allClasses) {
+      if (cls.classType != ClassType.referenceType) continue;
+      if (model.cache.getParentClasses(cls).any((p) => p.id == targetClassId) ||
+          _getAllInterfaces(model, cls).any((i) => i.id == targetClassId)) {
+        final found = rowVarsByClassAndId[cls.id]?[refId];
+        if (found != null) return found;
+      }
+    }
+    return null;
+  }
+
+  String _formatEmbeddedJavaSimpleValue(
+    DbModel model,
+    GeneratorCsharp data,
+    ClassFieldDescriptionDataInfo typeInfo,
+    dynamic rawValue,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    switch (typeInfo.type) {
+      case ClassFieldType.bool:
+        return _parseBoolVal(rawValue) ? 'true' : 'false';
+      case ClassFieldType.int:
+        return '${_parseIntVal(rawValue)}';
+      case ClassFieldType.long:
+      case ClassFieldType.color:
+        return '${_parseIntVal(rawValue)}L';
+      case ClassFieldType.date:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.date, rawValue);
+        return ms == null ? 'null' : 'Instant.ofEpochMilli(${_parseIntVal(ms)}L)';
+      case ClassFieldType.duration:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.duration, rawValue);
+        return ms == null ? 'null' : 'Duration.ofMillis(${_parseIntVal(ms)}L)';
+      case ClassFieldType.float:
+        return '${_formatJavaFloat(rawValue)}f';
+      case ClassFieldType.double:
+        return '${_formatJavaFloat(rawValue)}d';
+      case ClassFieldType.string:
+      case ClassFieldType.text:
+      case ClassFieldType.undefined:
+        return '"${_escapeJavaString(rawValue?.toString() ?? '')}"';
+      case ClassFieldType.vector2:
+        final v = rawValue is String ? DbModelUtils.parseVector2(rawValue) : (rawValue is Vector2 ? rawValue : null);
+        return v == null ? 'null' : 'new Vector2(${_formatJavaFloat(v.x)}f, ${_formatJavaFloat(v.y)}f)';
+      case ClassFieldType.vector2Int:
+        final v = rawValue is String ? DbModelUtils.parseVector2Int(rawValue) : (rawValue is Vector2Int ? rawValue : null);
+        return v == null ? 'null' : 'new Vector2Int(${v.x}, ${v.y})';
+      case ClassFieldType.vector3:
+        final v = rawValue is String ? DbModelUtils.parseVector3(rawValue) : (rawValue is Vector3 ? rawValue : null);
+        return v == null ? 'null' : 'new Vector3(${_formatJavaFloat(v.x)}f, ${_formatJavaFloat(v.y)}f, ${_formatJavaFloat(v.z)}f)';
+      case ClassFieldType.vector3Int:
+        final v = rawValue is String ? DbModelUtils.parseVector3Int(rawValue) : (rawValue is Vector3Int ? rawValue : null);
+        return v == null ? 'null' : 'new Vector3Int(${v.x}, ${v.y}, ${v.z})';
+      case ClassFieldType.vector4:
+        final v = rawValue is String ? DbModelUtils.parseVector4(rawValue) : (rawValue is Vector4 ? rawValue : null);
+        return v == null ? 'null' : 'new Vector4(${_formatJavaFloat(v.x)}f, ${_formatJavaFloat(v.y)}f, ${_formatJavaFloat(v.z)}f, ${_formatJavaFloat(v.w)}f)';
+      case ClassFieldType.vector4Int:
+        final v = rawValue is String ? DbModelUtils.parseVector4Int(rawValue) : (rawValue is Vector4Int ? rawValue : null);
+        return v == null ? 'null' : 'new Vector4Int(${v.x}, ${v.y}, ${v.z}, ${v.w})';
+      case ClassFieldType.rectangle:
+        final r = rawValue is String ? DbModelUtils.parseRectangle(rawValue) : (rawValue is Rectangle ? rawValue : null);
+        return r == null ? 'null' : 'new Rectangle(${_formatJavaFloat(r.x)}f, ${_formatJavaFloat(r.y)}f, ${_formatJavaFloat(r.width)}f, ${_formatJavaFloat(r.height)}f)';
+      case ClassFieldType.rectangleInt:
+        final r = rawValue is String ? DbModelUtils.parseRectangleInt(rawValue) : (rawValue is RectangleInt ? rawValue : null);
+        return r == null ? 'null' : 'new RectangleInt(${r.x}, ${r.y}, ${r.width}, ${r.height})';
+      case ClassFieldType.reference:
+        final entity = model.cache.getEntity(typeInfo.classId!);
+        if (entity is ClassMetaEntityEnum) {
+          final enumType = '${data.prefix}${typeInfo.classId}${data.postfix}';
+          final rawStr = rawValue?.toString() ?? '';
+          if (entity.values.any((e) => e.id == rawStr)) {
+            return '$enumType.$rawStr';
+          }
+          return entity.values.isNotEmpty ? '$enumType.${entity.values.first.id}' : 'null';
+        }
+        return _findEmbeddedRowVar(model, typeInfo.classId!, rawValue?.toString(), rowVarsByClassAndId) ?? 'null';
+      default:
+        return 'null';
+    }
+  }
+
+  void _emitEmbeddedJavaFieldAssignment(
+    StringBuffer sb,
+    DbModel model,
+    GeneratorCsharp data,
+    String targetVar,
+    String varPrefix,
+    ClassMetaFieldDescription field,
+    DataTableCellValue? cellValue,
+    String ownerRowId,
+    Map<String, Map<String, String>> rowVarsByClassAndId,
+  ) {
+    if (field.typeInfo.type == ClassFieldType.listInline) {
+      final inlineType = '${data.prefix}${field.valueTypeInfo!.classId}${data.postfix}';
+      final listRows = cellValue?.listInlineCellValues() ?? const [];
+      if (listRows.isEmpty) {
+        sb.writeln('        $targetVar.${field.id} = new ArrayList<>();');
+        return;
+      }
+      final columns = DbModelUtils.getListInlineColumns(model, field.valueTypeInfo!) ?? const [];
+      final listVar = '${varPrefix}_list';
+      sb.writeln('        var $listVar = new ArrayList<$inlineType>(${listRows.length});');
+      for (var j = 0; j < listRows.length; j++) {
+        final inlineRow = listRows[j];
+        final inlineId = '${ownerRowId}#${j.toString().padLeft(3, '0')}';
+        final ilVar = '${varPrefix}_il_$j';
+        sb.writeln('        var $ilVar = new $inlineType();');
+        sb.writeln('        $ilVar.Id = "${_escapeJavaString(inlineId)}";');
+        sb.writeln('        $ilVar.IsGlobal = false;');
+        for (var k = 0; k < columns.length; k++) {
+          final col = columns[k];
+          final rawVal = (inlineRow.values != null && k < inlineRow.values!.length) ? inlineRow.values![k] : null;
+          final expr = _formatEmbeddedJavaSimpleValue(model, data, col.typeInfo, rawVal, rowVarsByClassAndId);
+          sb.writeln('        $ilVar.${col.id} = $expr;');
+        }
+        sb.writeln('        $listVar.add($ilVar);');
+      }
+      sb.writeln('        $targetVar.${field.id} = $listVar;');
+      return;
+    }
+
+    if (field.typeInfo.type == ClassFieldType.dictionary) {
+      final kType = _getJavaBoxedTypeName(model, data, field.keyTypeInfo!);
+      final vType = _getJavaBoxedTypeName(model, data, field.valueTypeInfo!);
+      final dictRows = cellValue?.dictionaryCellValues();
+      if (dictRows == null || dictRows.isEmpty) {
+        sb.writeln('        $targetVar.${field.id} = new HashMap<>();');
+        return;
+      }
+      final mapVar = '${varPrefix}_map';
+      sb.writeln('        var $mapVar = new HashMap<$kType, $vType>();');
+      for (final item in dictRows) {
+        if (item.key == null) continue;
+        final kExpr = _formatEmbeddedJavaSimpleValue(model, data, field.keyTypeInfo!, item.key, rowVarsByClassAndId);
+        if (kExpr == 'null') continue;
+        final vExpr = _formatEmbeddedJavaSimpleValue(model, data, field.valueTypeInfo!, item.value, rowVarsByClassAndId);
+        sb.writeln('        $mapVar.put($kExpr, $vExpr);');
+      }
+      sb.writeln('        $targetVar.${field.id} = $mapVar;');
+      return;
+    }
+
+    if (field.typeInfo.type == ClassFieldType.list) {
+      final listValues = cellValue?.listCellValues;
+      if (listValues == null || listValues.isEmpty) {
+        sb.writeln('        $targetVar.${field.id} = new ArrayList<>();');
+        return;
+      }
+      final items = listValues
+          .map((v) => _formatEmbeddedJavaSimpleValue(model, data, field.valueTypeInfo!, v, rowVarsByClassAndId))
+          .toList();
+      sb.writeln('        $targetVar.${field.id} = new ArrayList<>(Arrays.asList(${items.join(', ')}));');
+      return;
+    }
+
+    if (field.typeInfo.type == ClassFieldType.set) {
+      final listValues = cellValue?.listCellValues;
+      if (listValues == null || listValues.isEmpty) {
+        sb.writeln('        $targetVar.${field.id} = new HashSet<>();');
+        return;
+      }
+      final items = listValues
+          .map((v) => _formatEmbeddedJavaSimpleValue(model, data, field.valueTypeInfo!, v, rowVarsByClassAndId))
+          .toList();
+      sb.writeln('        $targetVar.${field.id} = new HashSet<>(Arrays.asList(${items.join(', ')}));');
+      return;
+    }
+
+    final expr = _formatEmbeddedJavaSimpleValue(model, data, field.typeInfo, cellValue?.simpleValue, rowVarsByClassAndId);
+    sb.writeln('        $targetVar.${field.id} = $expr;');
+  }
+
+  String _getEmbeddedJavaCreateSection(DbModel model, GeneratorCsharp data, GeneratorAdditionalInformation additionalInfo) {
+    final rowVarsByClassAndId = <String, Map<String, String>>{};
+    final allTables = model.cache.allDataTables.toList();
+    final sb = StringBuffer();
+
+    sb.writeln('    public static ${data.prefix}Root${data.postfix} Create()');
+    sb.writeln('    {');
+    sb.writeln('        return Create(null);');
+    sb.writeln('    }');
+    sb.writeln();
+    sb.writeln('    public static ${data.prefix}Root${data.postfix} Create(${data.prefix}Root${data.postfix} root)');
+    sb.writeln('    {');
+    sb.writeln('        var objectsByIds = new HashMap<String, IIdentifiable>();');
+    sb.writeln('        var tables = new HashMap<String, ArrayList<IIdentifiable>>();');
+    sb.writeln();
+
+    // Pass 1: Instantiate all table rows
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null) continue;
+      final className = '${data.prefix}${table.classId}${data.postfix}';
+      final classVars = rowVarsByClassAndId.putIfAbsent(table.classId, () => {});
+
+      sb.writeln('        var t_$ti = new ArrayList<IIdentifiable>(${table.rows.length});');
+      for (var ri = 0; ri < table.rows.length; ri++) {
+        final row = table.rows[ri];
+        final varName = 'r_${ti}_$ri';
+        classVars[row.id] = varName;
+        sb.writeln('        var $varName = new $className();');
+        sb.writeln('        $varName.Id = "${_escapeJavaString(row.id)}";');
+        sb.writeln('        $varName.IsGlobal = true;');
+        sb.writeln('        t_$ti.add($varName);');
+        sb.writeln('        objectsByIds.put($varName.getId(), $varName);');
+      }
+      sb.writeln('        tables.put("${_escapeJavaString(table.id)}", t_$ti);');
+    }
+    sb.writeln();
+
+    // Pass 2: Populate all fields
+    for (var ti = 0; ti < allTables.length; ti++) {
+      final table = allTables[ti];
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null) continue;
+      final allFields = model.cache.getAllFields(classEntity);
+      for (var ri = 0; ri < table.rows.length; ri++) {
+        final row = table.rows[ri];
+        final varName = 'r_${ti}_$ri';
+        for (var fi = 0; fi < allFields.length; fi++) {
+          final field = allFields[fi];
+          final cellVal = fi < row.values.length ? row.values[fi] : null;
+          _emitEmbeddedJavaFieldAssignment(sb, model, data, varName, 'f_${ti}_${ri}_$fi', field, cellVal, row.id, rowVarsByClassAndId);
+        }
+      }
+    }
+    sb.writeln();
+
+    sb.writeln('        var pathByEnum = new HashMap<String, HashMap<String, String>>();');
+    for (final enumEntity in model.cache.allEnums) {
+      if (!enumEntity.autoByFile || enumEntity.values.isEmpty) continue;
+      final mapVar = 'pe_${enumEntity.id}';
+      sb.writeln('        var $mapVar = new HashMap<String, String>();');
+      for (final val in enumEntity.values) {
+        sb.writeln('        $mapVar.put("${_escapeJavaString(val.id)}", "${_escapeJavaString(val.description)}");');
+      }
+      sb.writeln('        pathByEnum.put("${_escapeJavaString(enumEntity.id)}", $mapVar);');
+    }
+    sb.writeln();
+
+    sb.writeln('        if (root == null)');
+    sb.writeln('            root = new ${data.prefix}Root${data.postfix}();');
+    sb.writeln('        root.CreatedBy = "${_escapeJavaString(additionalInfo.user)}";');
+    sb.writeln('        root.CreationTime = "${_escapeJavaString(additionalInfo.date)}";');
+    sb.writeln('        root.Initialize(new ArrayList<IIdentifiable>(objectsByIds.values()));');
+    sb.writeln('        root.Tables = new TablesList(tables);');
+    sb.writeln('        root.PathByEnum = pathByEnum;');
+    sb.writeln('        return root;');
+    sb.writeln('    }');
+    sb.writeln();
+    sb.write(_getPathByEnumOverloads(model, data));
+    return sb.toString();
+  }
 }
 
 enum MetaEntityType {

@@ -5,10 +5,13 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
+import 'package:gceditor/model/state/custom_data_classes.dart';
+import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/utils/utils.dart';
 
 import 'generators_common.dart';
@@ -43,10 +46,15 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
   static const _paramTypedIdLookupImpls = 'typedIdLookupImpls';
   static const _paramPendingIdResolvers = 'pendingIdResolvers';
   static const _paramRegisterModelTypes = 'registerModelTypes';
+  static const _paramParserContextSection = 'parserContextSection';
+  static const _paramRootInitMethods = 'rootInitMethods';
+  static const _paramParsingHelpersSection = 'parsingHelpersSection';
 
   @override
   Future<GeneratorResult> execute(String outputFolder, DbModel model, GeneratorRust data, GeneratorAdditionalInformation additionalInfo) async {
     try {
+      final indexBuilders = _getIndexBuilders(model, data);
+      final listBuilders = _getListBuilders(model, data);
       final result = _rootTemplate.format({
         _paramDate: additionalInfo.date,
         _paramUser: additionalInfo.user,
@@ -58,9 +66,6 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramTablesStruct: _getTablesStruct(model, data),
         _paramListsStruct: _getListsStruct(model, data),
         _paramTableClassMap: _getTableClassMap(model, data),
-        _paramTableParsers: _getTableParsers(model, data),
-        _paramIndexBuilders: _getIndexBuilders(model, data),
-        _paramListBuilders: _getListBuilders(model, data),
         _paramIndexFields: _getIndexFields(model, data),
         _paramModelItemImpls: _getModelItemImpls(model, data),
         _paramReferenceAccessors: _getReferenceAccessors(model, data),
@@ -72,8 +77,17 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramGeometryFallbackStructs: _getGeometryFallbackStructs(data),
         _paramTypedIds: _getTypedIds(model, data),
         _paramTypedIdLookupImpls: _getTypedIdLookupImpls(model, data),
-        _paramPendingIdResolvers: _getPendingIdResolvers(model, data),
         _paramRegisterModelTypes: _getRegisterModelTypes(model, data),
+        _paramParserContextSection: data.embedData ? '' : _parserContextSection,
+        _paramRootInitMethods: data.embedData
+            ? _getEmbeddedRootCreateMethod(model, data, additionalInfo, indexBuilders, listBuilders)
+            : _rootParseMethodsTemplate.format({
+                _paramTableParsers: _getTableParsers(model, data),
+                _paramIndexBuilders: indexBuilders,
+                _paramPendingIdResolvers: _getPendingIdResolvers(model, data),
+                _paramListBuilders: listBuilders,
+              }),
+        _paramParsingHelpersSection: data.embedData ? '' : _parsingHelpersSection,
       });
 
       final previousResult = await readFromFile(
@@ -1476,7 +1490,7 @@ impl ${pair.$1} {
         if (_isTypedIdTypeInfo(model, data, field.typeInfo)) {
           final resolve = _resolveTypedIdExpr(model, data, field.typeInfo.classId!, 'ref_id');
           sb.writeln('${_indent}${_indent}for (row_idx, ref_id) in pending_t${ti}_f$fi {');
-          sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+          sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = $resolve {');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField = Some(tid);');
           sb.writeln('${_indent}${_indent}${_indent}} else {');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}"));');
@@ -1488,7 +1502,7 @@ impl ${pair.$1} {
           sb.writeln('${_indent}${_indent}for (row_idx, ids) in pending_t${ti}_f$fi {');
           sb.writeln('${_indent}${_indent}${_indent}for ref_id in ids {');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}if ref_id.is_empty() { continue; }');
-          sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = $resolve {');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField.push(tid);');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}} else {');
           sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}"));');
@@ -1509,7 +1523,7 @@ impl ${pair.$1} {
             if (_isTypedIdTypeInfo(model, data, sf.typeInfo)) {
               final resolve = _resolveTypedIdExpr(model, data, sf.typeInfo.classId!, 'ref_id');
               sb.writeln('${_indent}${_indent}for (row_idx, inline_idx, ref_id) in pending_t${ti}_f${fi}_sf$sfi {');
-              sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+              sb.writeln('${_indent}${_indent}${_indent}if let Some(tid) = $resolve {');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField[inline_idx].$subRustField = Some(tid);');
               sb.writeln('${_indent}${_indent}${_indent}} else {');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}.{}.${sf.id}", inline_idx));');
@@ -1521,7 +1535,7 @@ impl ${pair.$1} {
               sb.writeln('${_indent}${_indent}for (row_idx, inline_idx, ids) in pending_t${ti}_f${fi}_sf$sfi {');
               sb.writeln('${_indent}${_indent}${_indent}for ref_id in ids {');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}if ref_id.is_empty() { continue; }');
-              sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = ($resolve) {');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}if let Some(tid) = $resolve {');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}root.tables.$tableField[row_idx].$rustField[inline_idx].$subRustField.push(tid);');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}} else {');
               sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}context.log_error(format!("Unresolved reference \'{ref_id}\' in ${table.id}.${field.id}.{}.${sf.id}", inline_idx));');
@@ -2188,39 +2202,7 @@ impl Color {
 impl<T> PipeExt for T {}
 // #endregion
 
-// #region Parser Context and Errors
-#[derive(Clone, Debug)]
-pub struct ErrorData {
-    pub message: String,
-}
-
-pub struct ParserContext {
-    pub on_error: Box<dyn FnMut(ErrorData)>,
-}
-
-impl Default for ParserContext {
-    fn default() -> Self {
-        Self {
-            on_error: Box::new(|err| {
-                eprintln!("[ERROR] {}", err.message);
-            }),
-        }
-    }
-}
-
-impl ParserContext {
-    pub fn new<F: FnMut(ErrorData) + 'static>(on_error: F) -> Self {
-        Self {
-            on_error: Box::new(on_error),
-        }
-    }
-
-    pub fn log_error(&mut self, message: impl Into<String>) {
-        (self.on_error)(ErrorData { message: message.into() });
-    }
-}
-// #endregion
-
+{${_paramParserContextSection}}
 // #region Enums
 {${_paramEnums}}
 // #endregion
@@ -2303,7 +2285,48 @@ impl {${_paramPrefix}}Root{${_paramPostfix}} {
     }
 
 {${_paramGetPathByEnumOverloads}}
-    pub fn parse(json_text: &str) -> Result<Self, String> {
+{${_paramRootInitMethods}}
+}
+{${_paramRegisterModelTypes}}// #endregion
+
+{${_paramParsingHelpersSection}}''';
+
+  static const String _parserContextSection = '''// #region Parser Context and Errors
+#[derive(Clone, Debug)]
+pub struct ErrorData {
+    pub message: String,
+}
+
+pub struct ParserContext {
+    pub on_error: Box<dyn FnMut(ErrorData)>,
+}
+
+impl Default for ParserContext {
+    fn default() -> Self {
+        Self {
+            on_error: Box::new(|err| {
+                eprintln!("[ERROR] {}", err.message);
+            }),
+        }
+    }
+}
+
+impl ParserContext {
+    pub fn new<F: FnMut(ErrorData) + 'static>(on_error: F) -> Self {
+        Self {
+            on_error: Box::new(on_error),
+        }
+    }
+
+    pub fn log_error(&mut self, message: impl Into<String>) {
+        (self.on_error)(ErrorData { message: message.into() });
+    }
+}
+// #endregion
+
+''';
+
+  static const String _rootParseMethodsTemplate = '''    pub fn parse(json_text: &str) -> Result<Self, String> {
         let mut context = ParserContext::default();
         Self::parse_with_context(json_text, &mut context).ok_or_else(|| "Failed to parse ModelRoot".to_string())
     }
@@ -2358,11 +2381,9 @@ impl {${_paramPrefix}}Root{${_paramPostfix}} {
 {${_paramPendingIdResolvers}}
 {${_paramListBuilders}}
         Some(root)
-    }
-}
-{${_paramRegisterModelTypes}}// #endregion
+    }''';
 
-// #region Parsing Helper Functions
+  static const String _parsingHelpersSection = '''// #region Parsing Helper Functions
 fn parse_bool(val: Option<&serde_json::Value>, context: &mut ParserContext) -> bool {
     match val {
         None | Some(serde_json::Value::Null) => false,
@@ -2590,4 +2611,296 @@ fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut Parser
 }
 // #endregion
 ''';
+
+  String _escapeRustString(String s) {
+    return s
+        .replaceAll('\\', '\\\\')
+        .replaceAll('"', '\\"')
+        .replaceAll('\n', '\\n')
+        .replaceAll('\r', '\\r')
+        .replaceAll('\t', '\\t')
+        .replaceAll('\x00', '\\0');
+  }
+
+  String _formatRustFloat(dynamic value) {
+    final d = value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0.0;
+    if (d.isNaN || d.isInfinite) return '0.0';
+    var s = d.toString();
+    if (!s.contains('.') && !s.contains('e') && !s.contains('E')) {
+      s = '$s.0';
+    }
+    return s;
+  }
+
+  int _parseIntVal(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '') ?? 0;
+  }
+
+  bool _parseBoolVal(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value == 1;
+    final s = value?.toString().toLowerCase() ?? '';
+    return s == 'true' || s == '1';
+  }
+
+  String? _resolveEmbeddedTypedId(
+    DbModel model,
+    GeneratorRust data,
+    String targetClassId,
+    String? refId,
+    Map<String, Map<String, ({int tableIdx, int rowIdx})>> rowIndexByClassAndId, {
+    bool wrapSome = true,
+  }) {
+    if (refId == null || refId.isEmpty) return wrapSome ? 'None' : null;
+    final tables = model.cache.allDataTables.where((t) => t.classId == targetClassId).toList();
+    final idType = '${data.prefix}$targetClassId${data.postfix}Id';
+    if (tables.isNotEmpty) {
+      final loc = rowIndexByClassAndId[targetClassId]?[refId];
+      if (loc == null) return wrapSome ? 'None' : null;
+      final expr = tables.length == 1 ? '$idType::new(${loc.rowIdx})' : '$idType::new(${loc.tableIdx}, ${loc.rowIdx})';
+      return wrapSome ? 'Some($expr)' : expr;
+    }
+    final targetEntity = model.cache.getEntity(targetClassId) as ClassMetaEntity?;
+    if (targetEntity == null) return wrapSome ? 'None' : null;
+    for (final tc in _getImplementingTableClasses(model, targetEntity)) {
+      final loc = rowIndexByClassAndId[tc.id]?[refId];
+      if (loc != null) {
+        final tcIdType = '${data.prefix}${tc.id}${data.postfix}Id';
+        final tcTablesCount = model.cache.allDataTables.where((t) => t.classId == tc.id).length;
+        final ctor = tcTablesCount == 1 ? '$tcIdType::new(${loc.rowIdx})' : '$tcIdType::new(${loc.tableIdx}, ${loc.rowIdx})';
+        final expr = '$idType::${tc.id}($ctor)';
+        return wrapSome ? 'Some($expr)' : expr;
+      }
+    }
+    return wrapSome ? 'None' : null;
+  }
+
+  String _formatEmbeddedRustSimpleValue(
+    DbModel model,
+    GeneratorRust data,
+    ClassFieldDescriptionDataInfo typeInfo,
+    dynamic rawValue,
+    Map<String, Map<String, ({int tableIdx, int rowIdx})>> rowIndexByClassAndId, {
+    bool optionalRef = true,
+  }) {
+    switch (typeInfo.type) {
+      case ClassFieldType.bool:
+        return _parseBoolVal(rawValue) ? 'true' : 'false';
+      case ClassFieldType.int:
+        return '${_parseIntVal(rawValue)}';
+      case ClassFieldType.long:
+        return '${_parseIntVal(rawValue)}';
+      case ClassFieldType.date:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.date, rawValue);
+        return '${_parseIntVal(ms)}';
+      case ClassFieldType.duration:
+        final ms = DbModelUtils.convertToSimpleFormat(ClassFieldType.duration, rawValue);
+        return '${_parseIntVal(ms)}';
+      case ClassFieldType.float:
+      case ClassFieldType.double:
+        return _formatRustFloat(rawValue);
+      case ClassFieldType.string:
+      case ClassFieldType.text:
+        return '"${_escapeRustString(rawValue?.toString() ?? '')}".to_string()';
+      case ClassFieldType.color:
+        return 'Color::from_argb(${_parseIntVal(rawValue)})';
+      case ClassFieldType.vector2:
+        final v = rawValue is String ? DbModelUtils.parseVector2(rawValue) : (rawValue is Vector2 ? rawValue : null);
+        return v == null ? 'Vec2::ZERO' : 'Vec2::new(${_formatRustFloat(v.x)}, ${_formatRustFloat(v.y)})';
+      case ClassFieldType.vector2Int:
+        final v = rawValue is String ? DbModelUtils.parseVector2Int(rawValue) : (rawValue is Vector2Int ? rawValue : null);
+        return v == null ? 'IVec2::ZERO' : 'IVec2::new(${v.x}, ${v.y})';
+      case ClassFieldType.vector3:
+        final v = rawValue is String ? DbModelUtils.parseVector3(rawValue) : (rawValue is Vector3 ? rawValue : null);
+        return v == null ? 'Vec3::ZERO' : 'Vec3::new(${_formatRustFloat(v.x)}, ${_formatRustFloat(v.y)}, ${_formatRustFloat(v.z)})';
+      case ClassFieldType.vector3Int:
+        final v = rawValue is String ? DbModelUtils.parseVector3Int(rawValue) : (rawValue is Vector3Int ? rawValue : null);
+        return v == null ? 'IVec3::ZERO' : 'IVec3::new(${v.x}, ${v.y}, ${v.z})';
+      case ClassFieldType.vector4:
+        final v = rawValue is String ? DbModelUtils.parseVector4(rawValue) : (rawValue is Vector4 ? rawValue : null);
+        return v == null ? 'Vec4::ZERO' : 'Vec4::new(${_formatRustFloat(v.x)}, ${_formatRustFloat(v.y)}, ${_formatRustFloat(v.z)}, ${_formatRustFloat(v.w)})';
+      case ClassFieldType.vector4Int:
+        final v = rawValue is String ? DbModelUtils.parseVector4Int(rawValue) : (rawValue is Vector4Int ? rawValue : null);
+        return v == null ? 'IVec4::ZERO' : 'IVec4::new(${v.x}, ${v.y}, ${v.z}, ${v.w})';
+      case ClassFieldType.rectangle:
+        final r = rawValue is String ? DbModelUtils.parseRectangle(rawValue) : (rawValue is Rectangle ? rawValue : null);
+        return r == null
+            ? 'Rect::from_corners(Vec2::ZERO, Vec2::ZERO)'
+            : 'Rect::new(${_formatRustFloat(r.x)}, ${_formatRustFloat(r.y)}, ${_formatRustFloat(r.x + r.width)}, ${_formatRustFloat(r.y + r.height)})';
+      case ClassFieldType.rectangleInt:
+        final r = rawValue is String ? DbModelUtils.parseRectangleInt(rawValue) : (rawValue is RectangleInt ? rawValue : null);
+        return r == null
+            ? 'IRect::from_corners(IVec2::ZERO, IVec2::ZERO)'
+            : 'IRect::new(${r.x}, ${r.y}, ${r.x + r.width}, ${r.y + r.height})';
+      case ClassFieldType.reference:
+        final entity = model.cache.getEntity(typeInfo.classId!);
+        if (entity is ClassMetaEntityEnum) {
+          final enumTypeName = '${data.prefix}${typeInfo.classId}${data.postfix}';
+          final rawStr = rawValue?.toString() ?? '';
+          if (entity.values.any((e) => e.id == rawStr)) {
+            return '$enumTypeName::${_escapeIdentifier(rawStr)}';
+          }
+          return '$enumTypeName::default()';
+        }
+        final refStr = rawValue?.toString();
+        if (_isTypedIdTypeInfo(model, data, typeInfo)) {
+          return _resolveEmbeddedTypedId(model, data, typeInfo.classId!, refStr, rowIndexByClassAndId, wrapSome: optionalRef) ?? 'None';
+        }
+        if (optionalRef) {
+          if (refStr == null || refStr.isEmpty) return 'None';
+          return 'Some("${_escapeRustString(refStr)}".to_string())';
+        }
+        return '"${_escapeRustString(refStr ?? '')}".to_string()';
+      default:
+        return 'Default::default()';
+    }
+  }
+
+  String _formatEmbeddedRustFieldExpr(
+    DbModel model,
+    GeneratorRust data,
+    ClassMetaFieldDescription field,
+    DataTableCellValue? cellValue,
+    Map<String, Map<String, ({int tableIdx, int rowIdx})>> rowIndexByClassAndId,
+  ) {
+    if (field.typeInfo.type == ClassFieldType.listInline) {
+      final listRows = cellValue?.listInlineCellValues() ?? const [];
+      if (listRows.isEmpty) return 'Vec::new()';
+      final columns = DbModelUtils.getListInlineColumns(model, field.valueTypeInfo!) ?? const [];
+      final inlineName = '${data.prefix}${field.valueTypeInfo!.classId}${data.postfix}';
+      final items = <String>[];
+      for (final inlineRow in listRows) {
+        final fieldsInit = <String>[];
+        for (var k = 0; k < columns.length; k++) {
+          final col = columns[k];
+          final rawVal = (inlineRow.values != null && k < inlineRow.values!.length) ? inlineRow.values![k] : null;
+          final expr = _formatEmbeddedRustSimpleValue(model, data, col.typeInfo, rawVal, rowIndexByClassAndId);
+          fieldsInit.add('${_rustFieldName(col.id)}: $expr');
+        }
+        items.add('$inlineName { ${fieldsInit.join(', ')} }');
+      }
+      return 'vec![${items.join(', ')}]';
+    }
+
+    if (field.typeInfo.type == ClassFieldType.dictionary) {
+      final dictRows = cellValue?.dictionaryCellValues();
+      if (dictRows == null || dictRows.isEmpty) return 'HashMap::new()';
+      final keyIsTyped = _isTypedIdTypeInfo(model, data, field.keyTypeInfo);
+      final valIsTyped = _isTypedIdTypeInfo(model, data, field.valueTypeInfo);
+      final inserts = <String>[];
+      for (final item in dictRows) {
+        if (item.key == null) continue;
+        String kExpr;
+        if (keyIsTyped) {
+          final resolved = _resolveEmbeddedTypedId(model, data, field.keyTypeInfo!.classId!, item.key?.toString(), rowIndexByClassAndId, wrapSome: false);
+          if (resolved == null) continue;
+          kExpr = resolved;
+        } else {
+          kExpr = _formatEmbeddedRustSimpleValue(model, data, field.keyTypeInfo!, item.key, rowIndexByClassAndId, optionalRef: false);
+        }
+
+        String vExpr;
+        if (valIsTyped) {
+          final resolved = _resolveEmbeddedTypedId(model, data, field.valueTypeInfo!.classId!, item.value?.toString(), rowIndexByClassAndId, wrapSome: false);
+          if (resolved == null) continue;
+          vExpr = resolved;
+        } else {
+          vExpr = _formatEmbeddedRustSimpleValue(model, data, field.valueTypeInfo!, item.value, rowIndexByClassAndId, optionalRef: false);
+        }
+        inserts.add('m.insert($kExpr, $vExpr);');
+      }
+      if (inserts.isEmpty) return 'HashMap::new()';
+      return '{ let mut m = HashMap::new(); ${inserts.join(' ')} m }';
+    }
+
+    if (field.typeInfo.type == ClassFieldType.list || field.typeInfo.type == ClassFieldType.set) {
+      final listValues = cellValue?.listCellValues;
+      if (listValues == null || listValues.isEmpty) return 'Vec::new()';
+      final valIsTyped = _isTypedIdTypeInfo(model, data, field.valueTypeInfo);
+      final items = <String>[];
+      for (final v in listValues) {
+        if (valIsTyped) {
+          final resolved = _resolveEmbeddedTypedId(model, data, field.valueTypeInfo!.classId!, v?.toString(), rowIndexByClassAndId, wrapSome: false);
+          if (resolved != null) items.add(resolved);
+        } else {
+          items.add(_formatEmbeddedRustSimpleValue(model, data, field.valueTypeInfo!, v, rowIndexByClassAndId, optionalRef: false));
+        }
+      }
+      return items.isEmpty ? 'Vec::new()' : 'vec![${items.join(', ')}]';
+    }
+
+    return _formatEmbeddedRustSimpleValue(model, data, field.typeInfo, cellValue?.simpleValue, rowIndexByClassAndId);
+  }
+
+  String _getEmbeddedRootCreateMethod(
+    DbModel model,
+    GeneratorRust data,
+    GeneratorAdditionalInformation additionalInfo,
+    String indexBuilders,
+    String listBuilders,
+  ) {
+    final rowIndexByClassAndId = <String, Map<String, ({int tableIdx, int rowIdx})>>{};
+    final classTableIndices = <String, int>{};
+    for (final table in model.cache.allDataTables) {
+      final tableIdx = classTableIndices[table.classId] ?? 0;
+      classTableIndices[table.classId] = tableIdx + 1;
+      final map = rowIndexByClassAndId.putIfAbsent(table.classId, () => {});
+      for (var ri = 0; ri < table.rows.length; ri++) {
+        map[table.rows[ri].id] = (tableIdx: tableIdx, rowIdx: ri);
+      }
+    }
+
+    final sb = StringBuffer();
+    sb.writeln('${_indent}pub fn create() -> Self {');
+    sb.writeln('${_indent}${_indent}let mut root = Self {');
+    sb.writeln('${_indent}${_indent}${_indent}created_by: "${_escapeRustString(additionalInfo.user)}".to_string(),');
+    sb.writeln('${_indent}${_indent}${_indent}creation_time: "${_escapeRustString(additionalInfo.date)}".to_string(),');
+    sb.writeln('${_indent}${_indent}${_indent}..Default::default()');
+    sb.writeln('${_indent}${_indent}};');
+    sb.writeln();
+
+    for (final enumEntity in model.cache.allEnums) {
+      if (!enumEntity.autoByFile || enumEntity.values.isEmpty) continue;
+      sb.writeln('${_indent}${_indent}{');
+      sb.writeln('${_indent}${_indent}${_indent}let mut map = HashMap::new();');
+      for (final val in enumEntity.values) {
+        sb.writeln('${_indent}${_indent}${_indent}map.insert("${_escapeRustString(val.id)}".to_string(), "${_escapeRustString(val.description)}".to_string());');
+      }
+      sb.writeln('${_indent}${_indent}${_indent}root.path_by_enum.insert("${_escapeRustString(enumEntity.id)}".to_string(), map);');
+      sb.writeln('${_indent}${_indent}}');
+    }
+
+    sb.writeln('${_indent}${_indent}let mut tables = TablesList::default();');
+    for (final table in model.cache.allDataTables) {
+      final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
+      if (classEntity == null || table.rows.isEmpty) continue;
+      final className = '${data.prefix}${table.classId}${data.postfix}';
+      final tableField = _rustFieldName(table.id);
+      final allFields = model.cache.getAllFields(classEntity);
+
+      sb.writeln('${_indent}${_indent}tables.$tableField = vec![');
+      for (final row in table.rows) {
+        sb.writeln('${_indent}${_indent}${_indent}$className {');
+        sb.writeln('${_indent}${_indent}${_indent}${_indent}id: "${_escapeRustString(row.id)}".to_string(),');
+        sb.writeln('${_indent}${_indent}${_indent}${_indent}is_global: true,');
+        for (var fi = 0; fi < allFields.length; fi++) {
+          final field = allFields[fi];
+          final cellVal = fi < row.values.length ? row.values[fi] : null;
+          final expr = _formatEmbeddedRustFieldExpr(model, data, field, cellVal, rowIndexByClassAndId);
+          sb.writeln('${_indent}${_indent}${_indent}${_indent}${_rustFieldName(field.id)}: $expr,');
+        }
+        sb.writeln('${_indent}${_indent}${_indent}},');
+      }
+      sb.writeln('${_indent}${_indent}];');
+    }
+    sb.writeln('${_indent}${_indent}root.tables = tables;');
+    sb.writeln();
+    sb.write(indexBuilders);
+    sb.write(listBuilders);
+    sb.writeln('${_indent}${_indent}root');
+    sb.write('${_indent}}');
+    return sb.toString();
+  }
 }

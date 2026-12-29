@@ -84,10 +84,10 @@ Configured by update_settings (`generators` replaces the whole list) and execute
 | type | default file | options |
 |---|---|---|
 | json | ModelRoot.json | indentation |
-| csharp | ModelRoot.cs | namespace, prefix, prefix_interface, postfix |
-| java | ModelRoot.java | namespace, prefix, prefix_interface, postfix |
+| csharp | ModelRoot.cs | namespace, prefix, prefix_interface, postfix, embed_data |
+| java | ModelRoot.java | namespace, prefix, prefix_interface, postfix, embed_data |
 | gdscript | ModelRoot.gd | prefix, postfix |
-| rust | ModelRoot.rs | prefix, postfix, use_bevy_math, use_glam, use_serde, use_fory |
+| rust | ModelRoot.rs | prefix, postfix, use_bevy_math, use_glam, use_serde, use_fory, embed_data |
 
 - `json` exports the data. The code generators export the classes and the parser of that json, so a project normally has the json generator plus one per language.
 - prefix/postfix are added to the generated class names: class `Item` becomes `ModelItem` by default.

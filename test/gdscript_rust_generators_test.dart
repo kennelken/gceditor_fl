@@ -12,11 +12,16 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_cell_dictionary_item.dart';
+import 'package:gceditor/model/db/data_table_cell_list_inline_item.dart';
+import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/data_table_row.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/enum_value.dart';
+import 'package:gceditor/model/db/generator_csharp.dart';
 import 'package:gceditor/model/db/generator_gdscript.dart';
+import 'package:gceditor/model/db/generator_java.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/model_root.dart';
@@ -24,7 +29,9 @@ import 'package:gceditor/model/state/client_problems_state.dart';
 import 'package:gceditor/model/state/db_model_factory.dart';
 import 'package:gceditor/model/state/string_wrapper.dart';
 import 'package:gceditor/model/state/style_state.dart';
+import 'package:gceditor/server/generators/generator_csharp_runner.dart';
 import 'package:gceditor/server/generators/generator_gdscript_runner.dart';
+import 'package:gceditor/server/generators/generator_java_runner.dart';
 import 'package:gceditor/server/generators/generator_rust_runner.dart';
 import 'package:gceditor/server/generators/generators_job.dart';
 
@@ -432,7 +439,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final optionsText = find.text('Options (2/4)');
+    final optionsText = find.text('Options (2/5)');
     expect(optionsText, findsOneWidget);
 
     await tester.tap(optionsText);
@@ -442,16 +449,74 @@ void main() {
     expect(find.text('glam'), findsOneWidget);
     expect(find.text('serde'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
+    expect(find.text('embed data'), findsOneWidget);
 
     await tester.tap(find.text('Fory'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (3/4)'), findsOneWidget);
+    expect(find.text('Options (3/5)'), findsOneWidget);
     expect(find.text('glam'), findsOneWidget);
 
     await tester.tap(find.text('glam'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (4/4)'), findsOneWidget);
+    expect(find.text('Options (4/5)'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
+  });
+
+  testWidgets('GeneratorsItemView renders C# and Java embed data options dropdown', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    providerContainer.read(styleStateProvider).init();
+
+    for (final genType in [GeneratorType.csharp, GeneratorType.java]) {
+      final initial = DbModelFactory.generator(genType);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: providerContainer,
+          child: MaterialApp(
+            navigatorKey: navigatorKey,
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 1200,
+                  child: StatefulBuilder(
+                    builder: (context, setTestState) {
+                      var current = initial;
+                      return GeneratorsItemView(
+                        key: ValueKey(genType),
+                        generator: current,
+                        index: 0,
+                        onChange: (updated) {
+                          setTestState(() {
+                            current = updated;
+                          });
+                        },
+                        onDelete: () {},
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final optionsText = find.text('Options (0/1)');
+      expect(optionsText, findsOneWidget);
+
+      await tester.tap(optionsText);
+      await tester.pumpAndSettle();
+
+      expect(find.text('embed data'), findsOneWidget);
+      await tester.tap(find.text('embed data'));
+      await tester.pumpAndSettle();
+      expect(find.text('Options (1/1)'), findsOneWidget);
+    }
   });
 
   test('Rust generator output compiles in testing_gceditor/bevy project if available', () async {
@@ -896,6 +961,186 @@ void main() {
       expect(bevyForyCode.contains('#[fory(target = Rect)]\npub struct RectFory'), isTrue);
       expect(bevyForyCode.contains('#[fory(with = RectFory)]\n    pub bounds: Rect,'), isTrue);
       expect(bevyForyCode.contains('impl fory::Serializer for Vec4Fory'), isTrue);
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('embedData generates JSON-free Create()/create() code for Rust, C#, and Java', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_embed_test_');
+    try {
+      final dbModel = DbModel();
+      dbModel.classes.clear();
+      dbModel.tables.clear();
+
+      final rarityEnum = ClassMetaEntityEnum()
+        ..id = 'Rarity'
+        ..autoByFile = true
+        ..values = [
+          EnumValue()
+            ..id = 'Common'
+            ..description = 'icons/common.png',
+          EnumValue()
+            ..id = 'Rare'
+            ..description = 'icons/rare.png',
+        ];
+
+      final statClass = ClassMetaEntity()
+        ..id = 'StatBonus'
+        ..classType = ClassType.valueType
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'Name'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+          ClassMetaFieldDescription()
+            ..id = 'Value'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+        ];
+
+      final itemClass = ClassMetaEntity()
+        ..id = 'Item'
+        ..classType = ClassType.referenceType
+        ..exportList = true
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'Title'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+          ClassMetaFieldDescription()
+            ..id = 'Power'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+          ClassMetaFieldDescription()
+            ..id = 'Active'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.bool),
+          ClassMetaFieldDescription()
+            ..id = 'Rarity'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'Rarity'),
+          ClassMetaFieldDescription()
+            ..id = 'Pos'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.vector2),
+          ClassMetaFieldDescription()
+            ..id = 'Tint'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.color),
+          ClassMetaFieldDescription()
+            ..id = 'Tags'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.list)
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+          ClassMetaFieldDescription()
+            ..id = 'Counts'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.dictionary)
+            ..keyTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string)
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+          ClassMetaFieldDescription()
+            ..id = 'Bonuses'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.listInline)
+            ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'StatBonus'),
+          ClassMetaFieldDescription()
+            ..id = 'UpgradeTo'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'Item'),
+        ];
+
+      final itemsTable = TableMetaEntity()
+        ..id = 'Items'
+        ..classId = 'Item'
+        ..exportList = true
+        ..rows = [
+          DataTableRow()
+            ..id = 'sword_1'
+            ..values = [
+              DataTableCellValue.simple('Iron Sword'),
+              DataTableCellValue.simple(10),
+              DataTableCellValue.simple(true),
+              DataTableCellValue.simple('Common'),
+              DataTableCellValue.simple('1.5;2.5'),
+              DataTableCellValue.simple(0xFFFF0000),
+              DataTableCellValue.list(['melee', 'starter']),
+              DataTableCellValue.list([DataTableCellDictionaryItem.values(key: 'str', value: 5)]),
+              DataTableCellValue.list([DataTableCellListInlineItem.values(values: ['ATK', 3])]),
+              DataTableCellValue.simple('sword_2'),
+            ],
+          DataTableRow()
+            ..id = 'sword_2'
+            ..values = [
+              DataTableCellValue.simple('Steel Sword'),
+              DataTableCellValue.simple(25),
+              DataTableCellValue.simple(false),
+              DataTableCellValue.simple('Rare'),
+              DataTableCellValue.simple('0;0'),
+              DataTableCellValue.simple(0xFF00FF00),
+              DataTableCellValue.list([]),
+              DataTableCellValue.list([]),
+              DataTableCellValue.list([]),
+              DataTableCellValue.simple(''),
+            ],
+        ];
+
+      dbModel.classes.addAll([rarityEnum, statClass, itemClass]);
+      dbModel.tables.add(itemsTable);
+      dbModel.cache.invalidate();
+
+      final additionalInfo = GeneratorAdditionalInformation(
+        date: '2026-12-30T00:00:00Z',
+        user: 'test_user',
+      );
+
+      // 1. Rust embedData
+      final rustGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_embed'
+        ..fileExtension = 'rs'
+        ..useBevyMath = false
+        ..useGlam = false
+        ..useSerde = false
+        ..useFory = false
+        ..embedData = true;
+      final rustRes = await GeneratorRustRunner().execute(tempDir.path, dbModel, rustGen, additionalInfo);
+      expect(rustRes.success, isTrue, reason: rustRes.error);
+      final rustCode = File('${tempDir.path}/model_embed.rs').readAsStringSync();
+      expect(rustCode.contains('serde_json'), isFalse);
+      expect(rustCode.contains('ParserContext'), isFalse);
+      expect(rustCode.contains('parse_with_context'), isFalse);
+      expect(rustCode.contains('pub fn create() -> Self'), isTrue);
+      expect(rustCode.contains('"Iron Sword".to_string()'), isTrue);
+      expect(rustCode.contains('ModelRarity::Common'), isTrue);
+      expect(rustCode.contains('Some(ModelItemId::new(1))'), isTrue);
+      expect(rustCode.contains('ModelStatBonus { name: "ATK".to_string(), value: 3 }'), isTrue);
+      expect(rustCode.contains('icons/common.png'), isTrue);
+
+      // 2. C# embedData
+      final csGen = GeneratorCsharp()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'ModelEmbed'
+        ..fileExtension = 'cs'
+        ..embedData = true;
+      final csRes = await GeneratorCsharpRunner().execute(tempDir.path, dbModel, csGen, additionalInfo);
+      expect(csRes.success, isTrue, reason: csRes.error);
+      final csCode = File('${tempDir.path}/ModelEmbed.cs').readAsStringSync();
+      expect(csCode.contains('Newtonsoft.Json'), isFalse);
+      expect(csCode.contains('System.Text.Json'), isFalse);
+      expect(csCode.contains('GceditorJsonParser'), isFalse);
+      expect(csCode.contains('public static ModelRoot Create('), isTrue);
+      expect(csCode.contains('r_0_0.Title = "Iron Sword";'), isTrue);
+      expect(csCode.contains('r_0_0.UpgradeTo = r_0_1;'), isTrue);
+      expect(csCode.contains('icons/common.png'), isTrue);
+
+      // 3. Java embedData
+      final javaGen = GeneratorJava()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'ModelEmbed'
+        ..fileExtension = 'java'
+        ..embedData = true;
+      final javaRes = await GeneratorJavaRunner().execute(tempDir.path, dbModel, javaGen, additionalInfo);
+      expect(javaRes.success, isTrue, reason: javaRes.error);
+      final javaCode = File('${tempDir.path}/ModelEmbed.java').readAsStringSync();
+      expect(javaCode.contains('com.fasterxml.jackson'), isFalse);
+      expect(javaCode.contains('ObjectMapper'), isFalse);
+      expect(javaCode.contains('GceditorJsonParser'), isFalse);
+      expect(javaCode.contains('public static ModelRoot Create('), isTrue);
+      expect(javaCode.contains('r_0_0.Title = "Iron Sword";'), isTrue);
+      expect(javaCode.contains('r_0_0.UpgradeTo = r_0_1;'), isTrue);
+      expect(javaCode.contains('icons/common.png'), isTrue);
     } finally {
       tempDir.deleteSync(recursive: true);
     }

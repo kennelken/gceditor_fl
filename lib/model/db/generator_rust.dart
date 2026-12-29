@@ -25,6 +25,9 @@ class GeneratorRust extends BaseGenerator {
   @JsonKey(defaultValue: false)
   bool useFory = false;
 
+  @JsonKey(defaultValue: false)
+  bool embedData = false;
+
   GeneratorRust() {
     $type = GeneratorType.rust;
   }
