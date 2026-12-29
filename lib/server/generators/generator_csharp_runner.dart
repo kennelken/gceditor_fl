@@ -1484,6 +1484,125 @@ using Rectangle = System.Drawing.RectangleF;
 #endregion
 
 {${_paramJsonParser}}
+
+    public class CacheRoot
+    {
+        private Dictionary<object, object> _caches = new Dictionary<object, object>();
+
+        public CacheRootItem<TKey, TValue> Get<TKey, TValue>(object key, Func<TKey, TValue> getCache, Action<CacheRootItem<TKey, TValue>> onCreated = null)
+        {
+            if (!_caches.TryGetValue(key, out var result))
+            {
+                var res = new CacheRootItem<TKey, TValue>(getCache);
+                onCreated?.Invoke(res);
+                _caches[key] = res;
+                result = res;
+            }
+            return result as CacheRootItem<TKey, TValue>;
+        }
+    }
+
+    public class CacheRootItem<TKey, TValue>
+    {
+        private readonly Dictionary<TKey, TValue> _values = new();
+        private readonly Func<TKey, TValue> _getValue;
+
+        private Func<ICollection<TKey>> _warmupKeys;
+        private bool _warmedup;
+
+        private Action _populateFunction;
+        private bool _populated;
+
+        public CacheRootItem(Func<TKey, TValue> getValue)
+        {
+            _getValue = getValue;
+        }
+
+        public CacheRootItem<TKey, TValue> WithWarmup(Func<ICollection<TKey>> keys, bool now = false)
+        {
+            _warmedup = false;
+            _warmupKeys = keys;
+
+            if (now)
+            {
+                WarmupIfNeeded();
+            }
+
+            return this;
+        }
+
+        public CacheRootItem<TKey, TValue> WithPopulate<TPopulate>(Func<ICollection<TPopulate>> source, Func<TPopulate, TKey> key, Func<TPopulate, TValue> value, bool now = false)
+        {
+            _populated = false;
+            _populateFunction = () =>
+            {
+                foreach (var src in source.Invoke())
+                {
+                    _values[key(src)] = value(src);
+                }
+            };
+
+            if (now)
+            {
+                PopulateIfNeeded();
+            }
+            return this;
+        }
+
+        private void WarmupIfNeeded()
+        {
+            if (_warmupKeys == null || _warmedup)
+                return;
+
+            foreach (var key in _warmupKeys.Invoke())
+            {
+                DoGet(key);
+            }
+            _warmedup = true;
+        }
+
+        private void PopulateIfNeeded()
+        {
+            if (_populateFunction == null || _populated)
+                return;
+
+            _populateFunction.Invoke();
+            _populated = true;
+        }
+
+        public TValue this[TKey key] => Get(key);
+
+        public TValue Get(TKey key)
+        {
+            PopulateIfNeeded();
+            WarmupIfNeeded();
+
+            return DoGet(key);
+        }
+
+        protected TValue DoGet(TKey key)
+        {
+            if (!_values.TryGetValue(key, out var value))
+            {
+                value = _getValue(key);
+                _values[key] = value;
+            }
+            return value;
+        }
+
+        public void Clear(bool full = false)
+        {
+            _values.Clear();
+            _warmedup = false;
+            _populated = false;
+
+            if (full)
+            {
+                _warmupKeys = null;
+                _populateFunction = null;
+            }
+        }
+    }
 #pragma warning restore 0414, 0168, 0219, 1998, 0109, all{${_paramNamespaceEnd}}''';
 
   final String _enumTemplate = '''    /// <summary>
@@ -2135,6 +2254,18 @@ using Rectangle = System.Drawing.RectangleF;
         {
             if (value == null)
                 return Array.Empty<string>();
+#if !UNITY_5_3_OR_NEWER
+            if (value is JsonElement element && element.ValueKind == JsonValueKind.Array)
+            {
+                var result = new string[element.GetArrayLength()];
+                var i = 0;
+                foreach (var item in element.EnumerateArray())
+                {
+                    result[i++] = item.ToString();
+                }
+                return result;
+            }
+#endif
             if (value is System.Collections.IList list)
             {
                 var result = new string[list.Count];
@@ -2386,125 +2517,6 @@ using Rectangle = System.Drawing.RectangleF;
             Message = message;
         }
     }
-
-    public class CacheRoot
-    {
-        private Dictionary<object, object> _caches = new Dictionary<object, object>();
-
-        public CacheRootItem<TKey, TValue> Get<TKey, TValue>(object key, Func<TKey, TValue> getCache, Action<CacheRootItem<TKey, TValue>> onCreated = null)
-        {
-            if (!_caches.TryGetValue(key, out var result))
-            {
-                var res = new CacheRootItem<TKey, TValue>(getCache);
-                onCreated?.Invoke(res);
-                _caches[key] = res;
-                result = res;
-            }
-            return result as CacheRootItem<TKey, TValue>;
-        }
-    }
-
-    public class CacheRootItem<TKey, TValue>
-    {
-        private readonly Dictionary<TKey, TValue> _values = new();
-        private readonly Func<TKey, TValue> _getValue;
-
-        private Func<ICollection<TKey>> _warmupKeys;
-        private bool _warmedup;
-
-        private Action _populateFunction;
-        private bool _populated;
-
-        public CacheRootItem(Func<TKey, TValue> getValue)
-        {
-            _getValue = getValue;
-        }
-
-        public CacheRootItem<TKey, TValue> WithWarmup(Func<ICollection<TKey>> keys, bool now = false)
-        {
-            _warmedup = false;
-            _warmupKeys = keys;
-
-            if (now)
-            {
-                WarmupIfNeeded();
-            }
-
-            return this;
-        }
-
-        public CacheRootItem<TKey, TValue> WithPopulate<TPopulate>(Func<ICollection<TPopulate>> source, Func<TPopulate, TKey> key, Func<TPopulate, TValue> value, bool now = false)
-        {
-            _populated = false;
-            _populateFunction = () =>
-            {
-                foreach (var src in source.Invoke())
-                {
-                    _values[key(src)] = value(src);
-                }
-            };
-
-            if (now)
-            {
-                PopulateIfNeeded();
-            }
-            return this;
-        }
-
-        private void WarmupIfNeeded()
-        {
-            if (_warmupKeys == null || _warmedup)
-                return;
-
-            foreach (var key in _warmupKeys.Invoke())
-            {
-                DoGet(key);
-            }
-            _warmedup = true;
-        }
-
-        private void PopulateIfNeeded()
-        {
-            if (_populateFunction == null || _populated)
-                return;
-
-            _populateFunction.Invoke();
-            _populated = true;
-        }
-
-        public TValue this[TKey key] => Get(key);
-
-        public TValue Get(TKey key)
-        {
-            PopulateIfNeeded();
-            WarmupIfNeeded();
-
-            return DoGet(key);
-        }
-
-        protected TValue DoGet(TKey key)
-        {
-            if (!_values.TryGetValue(key, out var value))
-            {
-                value = _getValue(key);
-                _values[key] = value;
-            }
-            return value;
-        }
-
-        public void Clear(bool full = false)
-        {
-            _values.Clear();
-            _warmedup = false;
-            _populated = false;
-
-            if (full)
-            {
-                _warmupKeys = null;
-                _populateFunction = null;
-            }
-        }
-    }
 #endregion''';
 
   String _escapeCsharpString(String s) {
@@ -2706,7 +2718,8 @@ using Rectangle = System.Drawing.RectangleF;
           final expr = _formatEmbeddedCsharpSimpleValue(model, data, col.typeInfo, rawVal, rowVarsByClassAndId);
           assigns.add('${col.id} = $expr');
         }
-        items.add('new $inlineType("${_escapeCsharpString(inlineId)}", false) { ${assigns.join(', ')} }');
+        final allAssigns = ['Id = "${_escapeCsharpString(inlineId)}"', 'IsGlobal = false', ...assigns];
+        items.add('new $inlineType { ${allAssigns.join(', ')} }');
       }
       return 'new List<$inlineType> { ${items.join(', ')} }';
     }
@@ -2777,7 +2790,7 @@ using Rectangle = System.Drawing.RectangleF;
         final row = table.rows[ri];
         final varName = 'r_${ti}_$ri';
         classVars[row.id] = varName;
-        sb.writeln('            var $varName = new $className("${_escapeCsharpString(row.id)}", true);');
+        sb.writeln('            var $varName = new $className { Id = "${_escapeCsharpString(row.id)}", IsGlobal = true };');
         sb.writeln('            t_$ti.Add($varName);');
         sb.writeln('            objectsByIds[$varName.Id] = $varName;');
       }

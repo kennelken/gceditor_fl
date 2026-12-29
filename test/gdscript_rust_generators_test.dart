@@ -1119,10 +1119,26 @@ void main() {
       expect(csCode.contains('Newtonsoft.Json'), isFalse);
       expect(csCode.contains('System.Text.Json'), isFalse);
       expect(csCode.contains('GceditorJsonParser'), isFalse);
+      expect(csCode.contains('public class CacheRoot'), isTrue);
+      expect(csCode.contains('public class CacheRootItem<TKey, TValue>'), isTrue);
       expect(csCode.contains('public static ModelRoot Create('), isTrue);
+      expect(csCode.contains('new ModelItem { Id = "sword_1", IsGlobal = true }'), isTrue);
+      expect(csCode.contains('new ModelStatBonus { Id = "sword_1#000", IsGlobal = false, Name = "ATK", Value = 3 }'), isTrue);
       expect(csCode.contains('r_0_0.Title = "Iron Sword";'), isTrue);
       expect(csCode.contains('r_0_0.UpgradeTo = r_0_1;'), isTrue);
       expect(csCode.contains('icons/common.png'), isTrue);
+
+      final csJsonGen = GeneratorCsharp()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'ModelJson'
+        ..fileExtension = 'cs'
+        ..embedData = false;
+      final csJsonRes = await GeneratorCsharpRunner().execute(tempDir.path, dbModel, csJsonGen, additionalInfo);
+      expect(csJsonRes.success, isTrue, reason: csJsonRes.error);
+      final csJsonCode = File('${tempDir.path}/ModelJson.cs').readAsStringSync();
+      expect(csJsonCode.contains('value is JsonElement element && element.ValueKind == JsonValueKind.Array'), isTrue);
+      expect(csJsonCode.contains('public class CacheRoot'), isTrue);
 
       // 3. Java embedData
       final javaGen = GeneratorJava()
