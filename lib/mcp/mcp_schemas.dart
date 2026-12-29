@@ -72,6 +72,10 @@ abstract class S {
     'prefix_interface': string('csharp, java: prefix of the generated interface names, "IModel" by default'),
     'postfix': string('csharp, java, gdscript, rust: postfix of the generated class names'),
     'indentation': string('json: indentation, a tab by default'),
+    'use_bevy_math': boolean('rust: use bevy_math geometry types, true by default'),
+    'use_glam': boolean('rust: use glam geometry types (with local Rect/IRect), false by default'),
+    'use_serde': boolean('rust: derive serde Serialize/Deserialize, true by default'),
+    'use_fory': boolean('rust: derive fory ForyEnum/ForyStruct, false by default'),
   }, required: [
     'type'
   ]);

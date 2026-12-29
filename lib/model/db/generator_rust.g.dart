@@ -13,8 +13,16 @@ GeneratorRust _$GeneratorRustFromJson(Map<String, dynamic> json) =>
       ..fileExtension = json['fileExtension'] as String
       ..prefix = json['prefix'] as String? ?? 'Model'
       ..postfix = json['postfix'] as String? ?? ''
-      ..geometryClasses = json['geometryClasses'] as String? ?? 'bevy_math'
-      ..jsonSerializer = json['jsonSerializer'] as String? ?? 'serde';
+      ..useBevyMath = json.containsKey('useBevyMath')
+          ? (json['useBevyMath'] as bool? ?? true)
+          : ((json['geometryClasses'] as String? ?? 'bevy_math') == 'bevy_math')
+      ..useGlam = json.containsKey('useGlam')
+          ? (json['useGlam'] as bool? ?? false)
+          : (json['geometryClasses'] == 'glam')
+      ..useSerde = json.containsKey('useSerde')
+          ? (json['useSerde'] as bool? ?? true)
+          : ((json['jsonSerializer'] as String? ?? 'serde') == 'serde')
+      ..useFory = json['useFory'] as bool? ?? false;
 
 Map<String, dynamic> _$GeneratorRustToJson(GeneratorRust instance) {
   final val = <String, dynamic>{};
@@ -30,8 +38,10 @@ Map<String, dynamic> _$GeneratorRustToJson(GeneratorRust instance) {
   val['fileExtension'] = instance.fileExtension;
   val['prefix'] = instance.prefix;
   val['postfix'] = instance.postfix;
-  val['geometryClasses'] = instance.geometryClasses;
-  val['jsonSerializer'] = instance.jsonSerializer;
+  val['useBevyMath'] = instance.useBevyMath;
+  val['useGlam'] = instance.useGlam;
+  val['useSerde'] = instance.useSerde;
+  val['useFory'] = instance.useFory;
   return val;
 }
 

@@ -42,12 +42,11 @@ void main() {
     expect(rust.fileExtension, 'rs');
     expect(rust.prefix, 'Model');
     expect(rust.postfix, '');
-    expect(rust.geometryClasses, 'bevy_math');
-    expect(rust.jsonSerializer, 'serde');
+    expect(rust.useBevyMath, isTrue);
+    expect(rust.useGlam, isFalse);
+    expect(rust.useSerde, isTrue);
+    expect(rust.useFory, isFalse);
     expect(rust.$type, GeneratorType.rust);
-
-    expect(Config.generatorRustGeometryClassesList, contains('bevy_math'));
-    expect(Config.generatorRustJsonSerializerList, contains('serde'));
   });
 
   test('GDScript generator produces valid Godot 4 code', () async {
@@ -238,8 +237,8 @@ void main() {
         ..postfix = ''
         ..fileName = 'model_root'
         ..fileExtension = 'rs'
-        ..geometryClasses = 'bevy_math'
-        ..jsonSerializer = 'serde';
+        ..useBevyMath = true
+        ..useSerde = true;
 
       final additionalInfo = GeneratorAdditionalInformation(date: '2026-10-04', user: 'TestUser');
       final runner = GeneratorRustRunner();
@@ -408,11 +407,20 @@ void main() {
             body: Center(
               child: SizedBox(
                 width: 1200,
-                child: GeneratorsItemView(
-                  generator: rust,
-                  index: 0,
-                  onChange: (_) {},
-                  onDelete: () {},
+                child: StatefulBuilder(
+                  builder: (context, setTestState) {
+                    var current = rust;
+                    return GeneratorsItemView(
+                      generator: current,
+                      index: 0,
+                      onChange: (updated) {
+                        setTestState(() {
+                          current = updated as GeneratorRust;
+                        });
+                      },
+                      onDelete: () {},
+                    );
+                  },
                 ),
               ),
             ),
@@ -422,23 +430,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final dropDowns = find.byType(DropDownSelector<StringWrapper>);
-    expect(dropDowns, findsNWidgets(2));
+    final optionsText = find.text('Options (2/4)');
+    expect(optionsText, findsOneWidget);
+
+    await tester.tap(optionsText);
+    await tester.pumpAndSettle();
 
     expect(find.text('bevy_math'), findsOneWidget);
+    expect(find.text('glam'), findsOneWidget);
     expect(find.text('serde'), findsOneWidget);
+    expect(find.text('Fory'), findsOneWidget);
 
-    for (final element in dropDowns.evaluate()) {
-      final size = tester.getSize(find.byWidget(element.widget));
-      expect(size.height, GeneratorsItemView.itemHeight);
-    }
+    await tester.tap(find.text('Fory'));
+    await tester.pumpAndSettle();
+    expect(find.text('Options (3/4)'), findsOneWidget);
+    expect(find.text('glam'), findsOneWidget);
 
-    final iconButtons = find.byType(IconButton);
-    expect(iconButtons, findsNWidgets(2));
-    for (final element in iconButtons.evaluate()) {
-      final size = tester.getSize(find.byWidget(element.widget));
-      expect(size.width, lessThanOrEqualTo(20.0 * 0.85 + 0.1));
-    }
+    await tester.tap(find.text('glam'));
+    await tester.pumpAndSettle();
+    expect(find.text('Options (4/4)'), findsOneWidget);
+    expect(find.text('Fory'), findsOneWidget);
   });
 
   test('Rust generator output compiles in testing_gceditor/bevy project if available', () async {
@@ -543,8 +554,8 @@ void main() {
         ..postfix = ''
         ..fileName = 'model_root'
         ..fileExtension = 'rs'
-        ..geometryClasses = 'bevy_math'
-        ..jsonSerializer = 'serde';
+        ..useBevyMath = true
+        ..useSerde = true;
 
       final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
       final runner = GeneratorRustRunner();
@@ -652,8 +663,8 @@ void main() {
         ..postfix = ''
         ..fileName = 'model_root'
         ..fileExtension = 'rs'
-        ..geometryClasses = 'bevy_math'
-        ..jsonSerializer = 'serde';
+        ..useBevyMath = true
+        ..useSerde = true;
 
       final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
       final runner = GeneratorRustRunner();
@@ -692,6 +703,195 @@ void main() {
       // ParserContext error logging
       expect(code.contains('context.log_error(format!("Failed to parse i32: {s}"))'), isTrue);
       expect(code.contains('context.log_error(format!("Unknown enum value'), isTrue);
+      expect(code.contains('Dependencies required in Cargo.toml'), isFalse);
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('Rust generator supports glam, Fory derives, and removes dependency header comment', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_glam_fory_test');
+    try {
+      final dbModel = DbModel();
+
+      final enumEntity = ClassMetaEntityEnum()
+        ..id = 'Element'
+        ..values = [EnumValue()..id = 'Fire'];
+      dbModel.classes.add(enumEntity);
+
+      final heroClass = ClassMetaEntity()
+        ..id = 'Hero'
+        ..classType = ClassType.referenceType
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'pos'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.vector2),
+        ];
+      dbModel.classes.add(heroClass);
+      dbModel.cache.invalidate();
+
+      final rustGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_root'
+        ..fileExtension = 'rs'
+        ..useBevyMath = false
+        ..useGlam = true
+        ..useSerde = false
+        ..useFory = true;
+
+      final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
+      final result = await GeneratorRustRunner().execute(tempDir.path, dbModel, rustGen, additionalInfo);
+      expect(result.success, isTrue, reason: result.error);
+
+      final code = File('${tempDir.path}/model_root.rs').readAsStringSync();
+      expect(code.contains('Dependencies required in Cargo.toml'), isFalse);
+      expect(code.contains('use bevy_math'), isFalse);
+      expect(code.contains('use glam::{IVec2, IVec3, IVec4, Vec2, Vec3, Vec4};'), isTrue);
+      expect(code.contains('use serde'), isFalse);
+      expect(code.contains('use fory::{ForyEnum, ForyStruct};'), isTrue);
+      expect(code.contains('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, ForyEnum)]'), isTrue);
+      expect(code.contains('#[derive(Clone, Debug, Default, PartialEq, ForyStruct)]'), isTrue);
+      expect(code.contains('pub struct Rect {'), isTrue);
+      expect(code.contains('pub struct IRect {'), isTrue);
+    } finally {
+      tempDir.deleteSync(recursive: true);
+    }
+  });
+
+  test('Rust generator normalizes PascalCase fields to snake_case and emits fallback geometry when both flags are false', () async {
+    final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_snake_case_test');
+    try {
+      final dbModel = DbModel();
+
+      final itemClass = ClassMetaEntity()
+        ..id = 'InventoryItem'
+        ..classType = ClassType.referenceType
+        ..fields = [
+          ClassMetaFieldDescription()
+            ..id = 'BasePrice1947'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.int),
+          ClassMetaFieldDescription()
+            ..id = 'DisplayName'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string),
+          ClassMetaFieldDescription()
+            ..id = 'RequiredResearch'
+            ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.reference, classId: 'InventoryItem'),
+        ];
+      dbModel.classes.add(itemClass);
+      dbModel.tables.add(TableMetaEntity()
+        ..id = 'items'
+        ..classId = 'InventoryItem');
+      dbModel.cache.invalidate();
+
+      final additionalInfo = GeneratorAdditionalInformation(date: '2026-12-29', user: 'TestUser');
+
+      // 1. useBevyMath=false, useGlam=false, useSerde=false, useFory=true
+      final foryGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_fory'
+        ..fileExtension = 'rs'
+        ..useBevyMath = false
+        ..useGlam = false
+        ..useSerde = false
+        ..useFory = true;
+
+      final foryResult = await GeneratorRustRunner().execute(tempDir.path, dbModel, foryGen, additionalInfo);
+      expect(foryResult.success, isTrue, reason: foryResult.error);
+
+      final foryCode = File('${tempDir.path}/model_fory.rs').readAsStringSync();
+      expect(foryCode.contains('use bevy_math'), isFalse);
+      expect(foryCode.contains('use glam'), isFalse);
+      expect(foryCode.contains('non_snake_case'), isFalse);
+      expect(foryCode.contains('pub struct Vec2 {'), isTrue);
+      expect(foryCode.contains('pub struct Rect {'), isTrue);
+      expect(foryCode.contains('pub base_price1947: i32,'), isTrue);
+      expect(foryCode.contains('pub display_name: String,'), isTrue);
+      expect(foryCode.contains('pub required_research: Option<String>,'), isTrue);
+      expect(foryCode.contains('#[serde(rename'), isFalse);
+      expect(foryCode.contains('row_map.get("BasePrice1947")'), isTrue);
+      expect(foryCode.contains("pub fn required_research<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelInventoryItem>"), isTrue);
+
+      // 2. useSerde=true emits #[serde(rename = "...")]
+      final serdeGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_serde'
+        ..fileExtension = 'rs'
+        ..useBevyMath = false
+        ..useGlam = false
+        ..useSerde = true
+        ..useFory = true;
+
+      final serdeResult = await GeneratorRustRunner().execute(tempDir.path, dbModel, serdeGen, additionalInfo);
+      expect(serdeResult.success, isTrue, reason: serdeResult.error);
+
+      final serdeCode = File('${tempDir.path}/model_serde.rs').readAsStringSync();
+      expect(serdeCode.contains('#[serde(rename = "BasePrice1947")]'), isTrue);
+      expect(serdeCode.contains('#[serde(rename = "DisplayName")]'), isTrue);
+      expect(serdeCode.contains('#[serde(rename = "RequiredResearch")]'), isTrue);
+
+      // 3. TablesList snake_case + Fory proxies with glam and bevy_math
+      dbModel.tables.add(TableMetaEntity()
+        ..id = 'BaseBuildings'
+        ..classId = 'InventoryItem');
+      itemClass.fields.add(ClassMetaFieldDescription()
+        ..id = 'Pos'
+        ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.vector2));
+      itemClass.fields.add(ClassMetaFieldDescription()
+        ..id = 'Bounds'
+        ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.rectangle));
+      itemClass.fields.add(ClassMetaFieldDescription()
+        ..id = 'GridCells'
+        ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.list)
+        ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.vector2Int));
+      itemClass.fields.add(ClassMetaFieldDescription()
+        ..id = 'Anchors'
+        ..typeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.dictionary)
+        ..keyTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.string)
+        ..valueTypeInfo = ClassFieldDescriptionDataInfo.fromData(type: ClassFieldType.vector2));
+      dbModel.cache.invalidate();
+
+      final glamForyGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_glam_fory'
+        ..fileExtension = 'rs'
+        ..useBevyMath = false
+        ..useGlam = true
+        ..useSerde = true
+        ..useFory = true;
+
+      final glamForyRes = await GeneratorRustRunner().execute(tempDir.path, dbModel, glamForyGen, additionalInfo);
+      expect(glamForyRes.success, isTrue, reason: glamForyRes.error);
+      final glamForyCode = File('${tempDir.path}/model_glam_fory.rs').readAsStringSync();
+      expect(glamForyCode.contains('#[serde(rename = "BaseBuildings")]'), isTrue);
+      expect(glamForyCode.contains('pub base_buildings: Vec<ModelInventoryItem>,'), isTrue);
+      expect(glamForyCode.contains('#[fory(target = Vec2)]\npub struct Vec2Fory'), isTrue);
+      expect(glamForyCode.contains('impl fory::Serializer for Vec4Fory'), isTrue);
+      expect(glamForyCode.contains('#[fory(with = Vec2Fory)]\n    pub min: Vec2,'), isTrue);
+      expect(glamForyCode.contains('#[fory(with = Vec2Fory)]\n    pub pos: Vec2,'), isTrue);
+      expect(glamForyCode.contains('#[fory(list(element(with = IVec2Fory)))]\n    pub grid_cells: Vec<IVec2>,'), isTrue);
+      expect(glamForyCode.contains('#[fory(map(value(with = Vec2Fory)))]\n    pub anchors: std::collections::HashMap<String, Vec2>,'), isTrue);
+      expect(glamForyCode.contains('pub bounds: Rect,'), isTrue);
+
+      final bevyForyGen = GeneratorRust()
+        ..prefix = 'Model'
+        ..postfix = ''
+        ..fileName = 'model_bevy_fory'
+        ..fileExtension = 'rs'
+        ..useBevyMath = true
+        ..useGlam = false
+        ..useSerde = false
+        ..useFory = true;
+
+      final bevyForyRes = await GeneratorRustRunner().execute(tempDir.path, dbModel, bevyForyGen, additionalInfo);
+      expect(bevyForyRes.success, isTrue, reason: bevyForyRes.error);
+      final bevyForyCode = File('${tempDir.path}/model_bevy_fory.rs').readAsStringSync();
+      expect(bevyForyCode.contains('#[fory(target = Rect)]\npub struct RectFory'), isTrue);
+      expect(bevyForyCode.contains('#[fory(with = RectFory)]\n    pub bounds: Rect,'), isTrue);
+      expect(bevyForyCode.contains('impl fory::Serializer for Vec4Fory'), isTrue);
     } finally {
       tempDir.deleteSync(recursive: true);
     }

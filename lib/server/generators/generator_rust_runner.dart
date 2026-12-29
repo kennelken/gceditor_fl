@@ -35,6 +35,10 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
   static const _paramReferenceAccessors = 'referenceAccessors';
   static const _paramGetPathByEnumOverloads = 'getPathByEnumOverloads';
   static const _paramTraits = 'traits';
+  static const _paramGeometryImports = 'geometryImports';
+  static const _paramSerializerImports = 'serializerImports';
+  static const _paramColorDerive = 'colorDerive';
+  static const _paramGeometryFallbackStructs = 'geometryFallbackStructs';
 
   @override
   Future<GeneratorResult> execute(String outputFolder, DbModel model, GeneratorRust data, GeneratorAdditionalInformation additionalInfo) async {
@@ -58,6 +62,10 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramReferenceAccessors: _getReferenceAccessors(model, data),
         _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
         _paramTraits: _getTraits(model, data),
+        _paramGeometryImports: _getGeometryImports(data),
+        _paramSerializerImports: _getSerializerImports(data),
+        _paramColorDerive: _structDerive(data, copy: true),
+        _paramGeometryFallbackStructs: _getGeometryFallbackStructs(data),
       });
 
       final previousResult = await readFromFile(
@@ -106,6 +114,31 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     return name;
   }
 
+  String _toSnakeCase(String name) {
+    if (name.isEmpty) return name;
+    final sb = StringBuffer();
+    for (var i = 0; i < name.length; i++) {
+      final c = name[i];
+      final isUpper = c.toUpperCase() == c && c.toLowerCase() != c;
+      if (isUpper) {
+        if (i > 0) {
+          final prev = name[i - 1];
+          final prevIsLowerOrDigit = (prev.toLowerCase() == prev && prev.toUpperCase() != prev) || RegExp(r'\d').hasMatch(prev);
+          final nextIsLower = i + 1 < name.length && name[i + 1].toLowerCase() == name[i + 1] && name[i + 1].toUpperCase() != name[i + 1];
+          if (prev != '_' && (prevIsLowerOrDigit || nextIsLower)) {
+            sb.write('_');
+          }
+        }
+        sb.write(c.toLowerCase());
+      } else {
+        sb.write(c);
+      }
+    }
+    return sb.toString();
+  }
+
+  String _rustFieldName(String id) => _escapeIdentifier(_toSnakeCase(id));
+
   void _writeDocComment(StringBuffer sb, String description) {
     final trimmed = description.trim();
     if (trimmed.isEmpty) return;
@@ -115,12 +148,236 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     }
   }
 
+  String _enumDerive(GeneratorRust data) {
+    final derives = [
+      'Clone',
+      'Copy',
+      'Debug',
+      'Default',
+      'PartialEq',
+      'Eq',
+      'Hash',
+      if (data.useSerde) ...['Serialize', 'Deserialize'],
+      if (data.useFory) 'ForyEnum',
+    ];
+    return '#[derive(${derives.join(', ')})]';
+  }
+
+  String _structDerive(GeneratorRust data, {bool copy = false}) {
+    final derives = [
+      'Clone',
+      if (copy) 'Copy',
+      'Debug',
+      'Default',
+      'PartialEq',
+      if (data.useSerde) ...['Serialize', 'Deserialize'],
+      if (data.useFory) 'ForyStruct',
+    ];
+    return '#[derive(${derives.join(', ')})]';
+  }
+
+  String _getGeometryImports(GeneratorRust data) {
+    if (data.useBevyMath) {
+      return 'use bevy_math::{IVec2, IVec3, IVec4, IRect, Rect, Vec2, Vec3, Vec4};\n';
+    }
+    if (data.useGlam) {
+      return 'use glam::{IVec2, IVec3, IVec4, Vec2, Vec3, Vec4};\n';
+    }
+    return '';
+  }
+
+  String _getSerializerImports(GeneratorRust data) {
+    final sb = StringBuffer();
+    if (data.useSerde) {
+      sb.writeln('use serde::{Deserialize, Serialize};');
+    }
+    if (data.useFory) {
+      sb.writeln('use fory::{ForyEnum, ForyStruct};');
+    }
+    return sb.toString();
+  }
+
+  String _getGeometryFallbackStructs(GeneratorRust data) {
+    final sb = StringBuffer();
+    if (data.useFory && (data.useBevyMath || data.useGlam)) {
+      for (final pair in [('Vec2', 'f32'), ('IVec2', 'i32')]) {
+        sb.writeln('''#[derive(ForyStruct)]
+#[fory(target = ${pair.$1})]
+pub struct ${pair.$1}Fory {
+    pub x: ${pair.$2},
+    pub y: ${pair.$2},
+}
+''');
+      }
+      for (final pair in [('Vec3', 'f32'), ('IVec3', 'i32')]) {
+        sb.writeln('''#[derive(ForyStruct)]
+#[fory(target = ${pair.$1})]
+pub struct ${pair.$1}Fory {
+    pub x: ${pair.$2},
+    pub y: ${pair.$2},
+    pub z: ${pair.$2},
+}
+''');
+      }
+      sb.writeln('''pub struct Vec4Fory;
+impl fory::Serializer for Vec4Fory {
+    type Target = Vec4;
+    fn write_data(value: &Self::Target, context: &mut fory::WriteContext) -> Result<(), fory::Error> {
+        let arr = value.to_array();
+        <f32 as fory::Serializer>::write_data(&arr[0], context)?;
+        <f32 as fory::Serializer>::write_data(&arr[1], context)?;
+        <f32 as fory::Serializer>::write_data(&arr[2], context)?;
+        <f32 as fory::Serializer>::write_data(&arr[3], context)?;
+        Ok(())
+    }
+    fn read_data(context: &mut fory::ReadContext) -> Result<Self::Target, fory::Error> {
+        let x = <f32 as fory::Serializer>::read_data(context)?;
+        let y = <f32 as fory::Serializer>::read_data(context)?;
+        let z = <f32 as fory::Serializer>::read_data(context)?;
+        let w = <f32 as fory::Serializer>::read_data(context)?;
+        Ok(Vec4::new(x, y, z, w))
+    }
+}
+
+#[derive(ForyStruct)]
+#[fory(target = IVec4)]
+pub struct IVec4Fory {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub w: i32,
+}
+''');
+      if (data.useBevyMath) {
+        for (final pair in [('Rect', 'Vec2'), ('IRect', 'IVec2')]) {
+          sb.writeln('''#[derive(ForyStruct)]
+#[fory(target = ${pair.$1})]
+pub struct ${pair.$1}Fory {
+    #[fory(with = ${pair.$2}Fory)]
+    pub min: ${pair.$2},
+    #[fory(with = ${pair.$2}Fory)]
+    pub max: ${pair.$2},
+}
+''');
+        }
+      }
+    }
+
+    if (data.useBevyMath) return sb.toString();
+
+    final derive = _structDerive(data, copy: true);
+    if (!data.useGlam) {
+      for (final pair in [('Vec2', 'f32'), ('IVec2', 'i32')]) {
+        sb.writeln('''$derive
+pub struct ${pair.$1} {
+    pub x: ${pair.$2},
+    pub y: ${pair.$2},
+}
+impl ${pair.$1} {
+    pub const ZERO: Self = Self { x: 0${pair.$2 == 'f32' ? '.0' : ''}, y: 0${pair.$2 == 'f32' ? '.0' : ''} };
+    pub fn new(x: ${pair.$2}, y: ${pair.$2}) -> Self { Self { x, y } }
+}
+''');
+      }
+      for (final pair in [('Vec3', 'f32'), ('IVec3', 'i32')]) {
+        sb.writeln('''$derive
+pub struct ${pair.$1} {
+    pub x: ${pair.$2},
+    pub y: ${pair.$2},
+    pub z: ${pair.$2},
+}
+impl ${pair.$1} {
+    pub const ZERO: Self = Self { x: 0${pair.$2 == 'f32' ? '.0' : ''}, y: 0${pair.$2 == 'f32' ? '.0' : ''}, z: 0${pair.$2 == 'f32' ? '.0' : ''} };
+    pub fn new(x: ${pair.$2}, y: ${pair.$2}, z: ${pair.$2}) -> Self { Self { x, y, z } }
+}
+''');
+      }
+      for (final pair in [('Vec4', 'f32'), ('IVec4', 'i32')]) {
+        sb.writeln('''$derive
+pub struct ${pair.$1} {
+    pub x: ${pair.$2},
+    pub y: ${pair.$2},
+    pub z: ${pair.$2},
+    pub w: ${pair.$2},
+}
+impl ${pair.$1} {
+    pub const ZERO: Self = Self { x: 0${pair.$2 == 'f32' ? '.0' : ''}, y: 0${pair.$2 == 'f32' ? '.0' : ''}, z: 0${pair.$2 == 'f32' ? '.0' : ''}, w: 0${pair.$2 == 'f32' ? '.0' : ''} };
+    pub fn new(x: ${pair.$2}, y: ${pair.$2}, z: ${pair.$2}, w: ${pair.$2}) -> Self { Self { x, y, z, w } }
+}
+''');
+      }
+    }
+    for (final pair in [('Rect', 'Vec2', 'f32'), ('IRect', 'IVec2', 'i32')]) {
+      final foryAttr = (data.useFory && data.useGlam) ? '${_indent}#[fory(with = ${pair.$2}Fory)]\n' : '';
+      sb.writeln('''$derive
+pub struct ${pair.$1} {
+$foryAttr    pub min: ${pair.$2},
+$foryAttr    pub max: ${pair.$2},
+}
+impl ${pair.$1} {
+    pub fn new(x0: ${pair.$3}, y0: ${pair.$3}, x1: ${pair.$3}, y1: ${pair.$3}) -> Self {
+        Self { min: ${pair.$2}::new(x0, y0), max: ${pair.$2}::new(x1, y1) }
+    }
+    pub fn from_corners(p0: ${pair.$2}, p1: ${pair.$2}) -> Self {
+        Self { min: p0, max: p1 }
+    }
+}
+''');
+    }
+    return sb.toString();
+  }
+
+  String? _getForyAdapterForTypeInfo(GeneratorRust data, ClassFieldDescriptionDataInfo? typeInfo) {
+    if (typeInfo == null || !data.useFory || (!data.useBevyMath && !data.useGlam)) return null;
+    switch (typeInfo.type) {
+      case ClassFieldType.vector2:
+        return 'Vec2Fory';
+      case ClassFieldType.vector2Int:
+        return 'IVec2Fory';
+      case ClassFieldType.vector3:
+        return 'Vec3Fory';
+      case ClassFieldType.vector3Int:
+        return 'IVec3Fory';
+      case ClassFieldType.vector4:
+        return 'Vec4Fory';
+      case ClassFieldType.vector4Int:
+        return 'IVec4Fory';
+      case ClassFieldType.rectangle:
+        return data.useBevyMath ? 'RectFory' : null;
+      case ClassFieldType.rectangleInt:
+        return data.useBevyMath ? 'IRectFory' : null;
+      default:
+        return null;
+    }
+  }
+
+  String? _getForyFieldAttribute(GeneratorRust data, ClassMetaFieldDescription field) {
+    if (!data.useFory || (!data.useBevyMath && !data.useGlam)) return null;
+    switch (field.typeInfo.type) {
+      case ClassFieldType.list:
+      case ClassFieldType.set:
+        final elemAdapter = _getForyAdapterForTypeInfo(data, field.valueTypeInfo);
+        return elemAdapter != null ? '#[fory(list(element(with = $elemAdapter)))]' : null;
+      case ClassFieldType.dictionary:
+        final keyAdapter = _getForyAdapterForTypeInfo(data, field.keyTypeInfo);
+        final valAdapter = _getForyAdapterForTypeInfo(data, field.valueTypeInfo);
+        final parts = [
+          if (keyAdapter != null) 'key(with = $keyAdapter)',
+          if (valAdapter != null) 'value(with = $valAdapter)',
+        ];
+        return parts.isNotEmpty ? '#[fory(map(${parts.join(', ')}))]' : null;
+      default:
+        final adapter = _getForyAdapterForTypeInfo(data, field.typeInfo);
+        return adapter != null ? '#[fory(with = $adapter)]' : null;
+    }
+  }
+
   String _getEnums(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
     for (final enumEntity in model.cache.allEnums) {
       final typeName = '${data.prefix}${enumEntity.id}${data.postfix}';
       _writeDocComment(sb, enumEntity.description);
-      sb.writeln('#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]');
+      sb.writeln(_enumDerive(data));
       sb.writeln('pub enum $typeName {');
       if (enumEntity.values.isEmpty) {
         sb.writeln('${_indent}#[default]');
@@ -185,7 +442,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
       final sb = StringBuffer();
       _writeDocComment(sb, classEntity.description);
-      sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+      sb.writeln(_structDerive(data));
       sb.writeln('pub struct $typeName {');
       if (!isValueType) {
         sb.writeln('${_indent}pub id: String,');
@@ -194,7 +451,15 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final allFields = model.cache.getAllFields(classEntity);
       for (final field in allFields) {
         final rustType = _getRustType(model, data, field);
-        sb.writeln('${_indent}pub ${_escapeIdentifier(field.id)}: $rustType,');
+        final rustField = _rustFieldName(field.id);
+        if (data.useSerde && rustField != field.id) {
+          sb.writeln('${_indent}#[serde(rename = "${field.id}")]');
+        }
+        final foryAttr = _getForyFieldAttribute(data, field);
+        if (foryAttr != null) {
+          sb.writeln('${_indent}$foryAttr');
+        }
+        sb.writeln('${_indent}pub $rustField: $rustType,');
       }
       sb.writeln('}');
       sb.writeln();
@@ -401,7 +666,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in iface.fields) {
             if (!ifaceParentFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              final escapedField = _escapeIdentifier(field.id);
+              final escapedField = _rustFieldName(field.id);
               sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
@@ -445,7 +710,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in c.fields) {
             if (!inheritedFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              final escapedField = _escapeIdentifier(field.id);
+              final escapedField = _rustFieldName(field.id);
               sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
@@ -471,7 +736,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           for (final field in iface.fields) {
             if (!ifaceParentFieldIds.contains(field.id)) {
               final retType = _getRustGetterReturnType(model, data, field);
-              final escapedField = _escapeIdentifier(field.id);
+              final escapedField = _rustFieldName(field.id);
               sb.writeln('${_indent}fn $escapedField(&self) -> $retType {');
               sb.writeln('${_indent}${_indent}match self {');
               for (final tc in implementingTables) {
@@ -494,7 +759,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       for (final tc in implementingTables) {
         final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
         for (final t in tables) {
-          sb.writeln('${_indent}${_indent}for item in &root.tables.${_escapeIdentifier(t.id)} {');
+          sb.writeln('${_indent}${_indent}for item in &root.tables.${_rustFieldName(t.id)} {');
           sb.writeln('${_indent}${_indent}${_indent}result.push(Self::${tc.id}(item));');
           sb.writeln('${_indent}${_indent}}');
         }
@@ -512,13 +777,13 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         final lowerName = tc.id.toLowerCase();
         if (tables.length == 1) {
           sb.writeln('${_indent}${_indent}if let Some(&(_, idx)) = root.${lowerName}_by_id.get(id) {');
-          sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[0].id)}[idx]));');
+          sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_rustFieldName(tables[0].id)}[idx]));');
           sb.writeln('${_indent}${_indent}}');
         } else if (tables.length > 1) {
           sb.writeln('${_indent}${_indent}if let Some(&(table_idx, idx)) = root.${lowerName}_by_id.get(id) {');
           sb.writeln('${_indent}${_indent}${_indent}return match table_idx {');
           for (var ti = 0; ti < tables.length; ti++) {
-            sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx])),');
+            sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_rustFieldName(tables[ti].id)}[idx])),');
           }
           sb.writeln('${_indent}${_indent}${_indent}${_indent}_ => None,');
           sb.writeln('${_indent}${_indent}${_indent}};');
@@ -570,7 +835,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         for (final tc in allTableClasses) {
           final tables = model.cache.allDataTables.where((t) => t.classId == tc.id);
           for (final t in tables) {
-            sb.writeln('${_indent}${_indent}for item in &root.tables.${_escapeIdentifier(t.id)} {');
+            sb.writeln('${_indent}${_indent}for item in &root.tables.${_rustFieldName(t.id)} {');
             sb.writeln('${_indent}${_indent}${_indent}result.push(Self::${tc.id}(item));');
             sb.writeln('${_indent}${_indent}}');
           }
@@ -588,13 +853,13 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           final lowerName = tc.id.toLowerCase();
           if (tables.length == 1) {
             sb.writeln('${_indent}${_indent}if let Some(&(_, idx)) = root.${lowerName}_by_id.get(id) {');
-            sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[0].id)}[idx]));');
+            sb.writeln('${_indent}${_indent}${_indent}return Some(Self::${tc.id}(&root.tables.${_rustFieldName(tables[0].id)}[idx]));');
             sb.writeln('${_indent}${_indent}}');
           } else if (tables.length > 1) {
             sb.writeln('${_indent}${_indent}if let Some(&(table_idx, idx)) = root.${lowerName}_by_id.get(id) {');
             sb.writeln('${_indent}${_indent}${_indent}return match table_idx {');
             for (var ti = 0; ti < tables.length; ti++) {
-              sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx])),');
+              sb.writeln('${_indent}${_indent}${_indent}${_indent}$ti => Some(Self::${tc.id}(&root.tables.${_rustFieldName(tables[ti].id)}[idx])),');
             }
             sb.writeln('${_indent}${_indent}${_indent}${_indent}_ => None,');
             sb.writeln('${_indent}${_indent}${_indent}};');
@@ -613,11 +878,15 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
   String _getTablesStruct(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
-    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+    sb.writeln(_structDerive(data));
     sb.writeln('pub struct TablesList {');
     for (final table in model.cache.allDataTables) {
       final className = '${data.prefix}${table.classId}${data.postfix}';
-      sb.writeln('${_indent}pub ${_escapeIdentifier(table.id)}: Vec<$className>,');
+      final rustTable = _rustFieldName(table.id);
+      if (data.useSerde && rustTable != table.id) {
+        sb.writeln('${_indent}#[serde(rename = "${table.id}")]');
+      }
+      sb.writeln('${_indent}pub $rustTable: Vec<$className>,');
     }
     sb.writeln('}');
     return sb.toString();
@@ -675,7 +944,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
     List<String> rowIds,
     String? targetLookupType,
   ) {
-    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+    sb.writeln(_structDerive(data));
     sb.writeln('pub struct $structName {');
     for (final rowId in rowIds) {
       sb.writeln('${_indent}pub ${_escapeIdentifier(rowId.toLowerCase())}: Option<String>,');
@@ -726,7 +995,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       _writeItemsListStruct(sb, data, structName, rowIds, targetLookupType);
     }
 
-    sb.writeln('#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]');
+    sb.writeln(_structDerive(data));
     sb.writeln('pub struct ItemsLists {');
     for (final field in itemsListsFields) {
       sb.writeln('${_indent}pub ${field.fieldName}: ${field.structName},');
@@ -762,7 +1031,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
       for (final rowId in _getExportedTableRowIds(tableEntity)) {
         final rowField = _escapeIdentifier(rowId.toLowerCase());
-        sb.writeln('${_indent}${_indent}if root.tables.${_escapeIdentifier(tableEntity.id)}.iter().any(|item| item.id == "$rowId") {');
+        sb.writeln('${_indent}${_indent}if root.tables.${_rustFieldName(tableEntity.id)}.iter().any(|item| item.id == "$rowId") {');
         sb.writeln('${_indent}${_indent}${_indent}root.lists.$listFieldName.$rowField = Some("$rowId".to_string());');
         sb.writeln('${_indent}${_indent}}');
       }
@@ -798,11 +1067,11 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final allFields = model.cache.getAllFields(classEntity);
       for (final field in allFields) {
         final parseExpr = _getFieldParseExpr(model, data, field, mapVar: 'row_map');
-        sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_escapeIdentifier(field.id)}: $parseExpr,');
+        sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}${_indent}${_rustFieldName(field.id)}: $parseExpr,');
       }
 
       sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}};');
-      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.${_escapeIdentifier(table.id)}.push(item);');
+      sb.writeln('${_indent}${_indent}${_indent}${_indent}${_indent}tables.${_rustFieldName(table.id)}.push(item);');
       sb.writeln('${_indent}${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}${_indent}}');
       sb.writeln('${_indent}${_indent}}');
@@ -870,7 +1139,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
           fieldInitsList.add('is_global: $subMapVar.contains_key("id")');
         }
         for (final f in inlineFields) {
-          fieldInitsList.add('${_escapeIdentifier(f.id)}: ${_getFieldParseExpr(model, data, f, mapVar: subMapVar, inlineDepth: inlineDepth + 1)}');
+          fieldInitsList.add('${_rustFieldName(f.id)}: ${_getFieldParseExpr(model, data, f, mapVar: subMapVar, inlineDepth: inlineDepth + 1)}');
         }
         final fieldInits = fieldInitsList.join(', ');
         return 'parse_vec($rawVal, context, |v, context| v.as_object().map(|$subMapVar| $inlineClassName { $fieldInits }).unwrap_or_default())';
@@ -973,7 +1242,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final tableIdx = classTableIndices[table.classId] ?? 0;
       classTableIndices[table.classId] = tableIdx + 1;
       final lowerName = classEntity.id.toLowerCase();
-      sb.writeln('${_indent}${_indent}for (idx, item) in root.tables.${_escapeIdentifier(table.id)}.iter().enumerate() {');
+      sb.writeln('${_indent}${_indent}for (idx, item) in root.tables.${_rustFieldName(table.id)}.iter().enumerate() {');
       sb.writeln('${_indent}${_indent}${_indent}root.${lowerName}_by_id.insert(item.id.clone(), ($tableIdx, idx));');
       sb.writeln('${_indent}${_indent}}');
     }
@@ -995,10 +1264,10 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
       String lookupExpr() {
         if (tables.length == 1) {
-          return 'root.${lowerName}_by_id.get(id).map(|&(_, idx)| &root.tables.${_escapeIdentifier(tables[0].id)}[idx])';
+          return 'root.${lowerName}_by_id.get(id).map(|&(_, idx)| &root.tables.${_rustFieldName(tables[0].id)}[idx])';
         }
         final arms = [
-          for (var ti = 0; ti < tables.length; ti++) '$ti => Some(&root.tables.${_escapeIdentifier(tables[ti].id)}[idx]),',
+          for (var ti = 0; ti < tables.length; ti++) '$ti => Some(&root.tables.${_rustFieldName(tables[ti].id)}[idx]),',
           '_ => None,',
         ].join(' ');
         return 'root.${lowerName}_by_id.get(id).and_then(|&(table_idx, idx)| match table_idx { $arms })';
@@ -1009,7 +1278,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       sb.writeln('${_indent}${_indent}${lookupExpr()}');
       sb.writeln('${_indent}}');
       sb.writeln('${_indent}fn get_all_from_root(root: &${data.prefix}Root${data.postfix}) -> &[Self] {');
-      sb.writeln('${_indent}${_indent}&root.tables.${_escapeIdentifier(tables[0].id)}');
+      sb.writeln('${_indent}${_indent}&root.tables.${_rustFieldName(tables[0].id)}');
       sb.writeln('${_indent}}');
       sb.writeln('}');
       sb.writeln();
@@ -1018,14 +1287,14 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       if (tables.length == 1) {
         sb.writeln('${_indent}type Output = &\'a [Self];');
         sb.writeln('${_indent}fn get_all_from_root(root: &\'a ${data.prefix}Root${data.postfix}) -> Self::Output {');
-        sb.writeln('${_indent}${_indent}&root.tables.${_escapeIdentifier(tables[0].id)}');
+        sb.writeln('${_indent}${_indent}&root.tables.${_rustFieldName(tables[0].id)}');
         sb.writeln('${_indent}}');
       } else {
         sb.writeln('${_indent}type Output = Vec<&\'a Self>;');
         sb.writeln('${_indent}fn get_all_from_root(root: &\'a ${data.prefix}Root${data.postfix}) -> Self::Output {');
         sb.writeln('${_indent}${_indent}let mut result = Vec::new();');
         for (final t in tables) {
-          sb.writeln('${_indent}${_indent}result.extend(root.tables.${_escapeIdentifier(t.id)}.iter());');
+          sb.writeln('${_indent}${_indent}result.extend(root.tables.${_rustFieldName(t.id)}.iter());');
         }
         sb.writeln('${_indent}${_indent}result');
         sb.writeln('${_indent}}');
@@ -1052,7 +1321,7 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
       final accessors = <String>[];
 
       for (final field in model.cache.getAllFields(classEntity)) {
-        final escapedField = _escapeIdentifier(field.id);
+        final escapedField = _rustFieldName(field.id);
         if (field.typeInfo.type == ClassFieldType.reference) {
           final targetLookup = _getReferenceTargetLookup(model, data, field.typeInfo.classId!);
           if (targetLookup != null) {
@@ -1195,7 +1464,7 @@ ${_indent}}''');
   }
 
   String _getRustGetterReturnValue(DbModel model, GeneratorRust data, ClassMetaFieldDescription field) {
-    final escapedField = _escapeIdentifier(field.id);
+    final escapedField = _rustFieldName(field.id);
     switch (field.typeInfo.type) {
       case ClassFieldType.bool:
       case ClassFieldType.int:
@@ -1259,7 +1528,7 @@ ${_indent}}''');
       for (final field in iface.fields) {
         if (!parentFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
-          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType;');
+          sb.writeln('${_indent}fn ${_rustFieldName(field.id)}(&self) -> $retType;');
         }
       }
       sb.writeln('}');
@@ -1302,7 +1571,7 @@ ${_indent}}''');
       for (final field in classEntity.fields) {
         if (!inheritedFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
-          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType;');
+          sb.writeln('${_indent}fn ${_rustFieldName(field.id)}(&self) -> $retType;');
         }
       }
       sb.writeln('}');
@@ -1334,7 +1603,7 @@ ${_indent}}''');
         if (!ownInheritedFieldIds.contains(field.id)) {
           final retType = _getRustGetterReturnType(model, data, field);
           final retVal = _getRustGetterReturnValue(model, data, field);
-          sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
+          sb.writeln('${_indent}fn ${_rustFieldName(field.id)}(&self) -> $retType { $retVal }');
         }
       }
       sb.writeln('}');
@@ -1363,7 +1632,7 @@ ${_indent}}''');
           if (!parentInheritedFieldIds.contains(field.id)) {
             final retType = _getRustGetterReturnType(model, data, field);
             final retVal = _getRustGetterReturnValue(model, data, field);
-            sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
+            sb.writeln('${_indent}fn ${_rustFieldName(field.id)}(&self) -> $retType { $retVal }');
           }
         }
         sb.writeln('}');
@@ -1388,7 +1657,7 @@ ${_indent}}''');
           if (!ifaceParentFieldIds.contains(field.id)) {
             final retType = _getRustGetterReturnType(model, data, field);
             final retVal = _getRustGetterReturnValue(model, data, field);
-            sb.writeln('${_indent}fn ${_escapeIdentifier(field.id)}(&self) -> $retType { $retVal }');
+            sb.writeln('${_indent}fn ${_rustFieldName(field.id)}(&self) -> $retType { $retVal }');
           }
         }
         sb.writeln('}');
@@ -1402,20 +1671,13 @@ ${_indent}}''');
   final String _rootTemplate = '''// This file was autogenerated via gceditor https://github.com/kennelken/gceditor_fl
 // {${_paramDate}}
 // by {${_paramUser}}
-//
-// Dependencies required in Cargo.toml:
-// serde = { version = "1.0", features = ["derive"] }
-// serde_json = "1.0"
-// bevy_math = "0.14"
 
-#![allow(unused_imports, dead_code, unused_variables, non_snake_case, clippy::all)]
+#![allow(unused_imports, dead_code, unused_variables, clippy::all)]
 
-use bevy_math::{IVec2, IVec3, IVec4, IRect, Rect, Vec2, Vec3, Vec4};
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+{${_paramGeometryImports}}{${_paramSerializerImports}}use std::collections::HashMap;
 
 // #region Color and Geometry Helpers
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+{${_paramColorDerive}}
 pub struct Color {
     pub r: f32,
     pub g: f32,
@@ -1434,7 +1696,7 @@ impl Color {
     }
 }
 
-trait PipeExt: Sized {
+{${_paramGeometryFallbackStructs}}trait PipeExt: Sized {
     fn pipe<F, R>(self, f: F) -> R where F: FnOnce(Self) -> R { f(self) }
 }
 impl<T> PipeExt for T {}

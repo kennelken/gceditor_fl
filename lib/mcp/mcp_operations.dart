@@ -535,7 +535,7 @@ extension McpOperations on McpProject {
     GeneratorType.csharp: {'namespace', 'prefix', 'prefix_interface', 'postfix'},
     GeneratorType.java: {'namespace', 'prefix', 'prefix_interface', 'postfix'},
     GeneratorType.gdscript: {'prefix', 'postfix'},
-    GeneratorType.rust: {'prefix', 'postfix'},
+    GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory'},
   };
 
   BaseGenerator _buildGenerator(JsonMap args) {
@@ -563,6 +563,10 @@ extension McpOperations on McpProject {
       case final GeneratorRust generator:
         generator.prefix = option('prefix', generator.prefix);
         generator.postfix = option('postfix', generator.postfix);
+        generator.useBevyMath = args['use_bevy_math'] as bool? ?? generator.useBevyMath;
+        generator.useGlam = args['use_glam'] as bool? ?? generator.useGlam;
+        generator.useSerde = args['use_serde'] as bool? ?? generator.useSerde;
+        generator.useFory = args['use_fory'] as bool? ?? generator.useFory;
     }
     return result;
   }
