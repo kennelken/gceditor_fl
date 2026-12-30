@@ -2398,6 +2398,12 @@ impl ParserContext {
         Self::parse_with_context(json_text, &mut context).ok_or_else(|| "Failed to parse ModelRoot".to_string())
     }
 
+    /// Like `parse`, with your own handler of the problems instead of printing them.
+    pub fn parse_with_error_handler<F: FnMut(ErrorData) + 'static>(json_text: &str, on_error: F) -> Result<Self, String> {
+        let mut context = ParserContext::new(on_error);
+        Self::parse_with_context(json_text, &mut context).ok_or_else(|| "Failed to parse ModelRoot".to_string())
+    }
+
     /// Problems of the data are passed to the context and loading goes on. `None` means that nothing could be read.
     pub fn parse_with_context(json_text: &str, context: &mut ParserContext) -> Option<Self> {
         if json_text.is_empty() {

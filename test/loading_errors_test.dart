@@ -256,9 +256,8 @@ fn main() {
     for path in std::env::args().skip(1) {
         let errors = Rc::new(RefCell::new(Vec::new()));
         let collected = errors.clone();
-        let mut context = model_root::ParserContext::new(move |e| collected.borrow_mut().push(e.message));
         let text = std::fs::read_to_string(&path).unwrap();
-        if let Some(root) = model_root::ModelRoot::parse_with_context(&text, &mut context) {
+        if let Ok(root) = model_root::ModelRoot::parse_with_error_handler(&text, move |e| collected.borrow_mut().push(e.message)) {
             let errors = errors.borrow();
             let errors = if errors.is_empty() { "NONE".to_string() } else { errors.join(" ;; ") };
             println!("RESULT {path} {} {errors}", root.tables.items.len());
