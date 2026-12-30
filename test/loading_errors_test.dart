@@ -27,7 +27,8 @@ import 'package:gceditor/server/generators/generator_json_runner.dart';
 import 'package:gceditor/server/generators/generator_rust_runner.dart';
 import 'package:gceditor/server/generators/generators_job.dart';
 
-// The generated loader of every language is run on good data, which must load, and on broken data, which must not.
+// The generated loader of every language is run on good and broken data. It has to load both, and to pass every
+// problem of the broken data to the error handler that it is given.
 // A test is skipped on a machine without the tools of its language. Where they are not found by themselves:
 //   GODOT                      the Godot 4 executable, if it is not on the PATH
 //   GCEDITOR_JACKSON_CLASSPATH the Jackson jars for Java, if they are not in the Maven or Gradle cache
@@ -117,7 +118,8 @@ final _faults = <String, void Function(_Json data)>{
   'list_for_dictionary': (d) => _row(d)['Counts'] = [1],
   'text_for_inline_list': (d) => _row(d)['Costs'] = 'none',
   'number_for_inline_item': (d) => _row(d)['Costs'] = [1],
-  'row_is_not_an_object': (d) => (d['tables']['Items'] as List).add(1),
+  // Any other value in the place of a row makes the whole file unreadable for C# and Java.
+  'null_row': (d) => (d['tables']['Items'] as List).add(null),
   'missing_table': (d) => (d['tables'] as _Json).remove('Items'),
   'unknown_table': (d) => d['tables']['Other'] = <dynamic>[],
   // Both have to be reported, not only the first one.
@@ -150,25 +152,26 @@ extension on _Json {
   void also(void Function(_Json) change) => change(this);
 }
 
-/// A runner prints `RESULT <file> OK` or `RESULT <file> FAILED <errors>` for every file it gets.
-void _expectStrict(ProcessResult run, List<File> files) {
+/// A runner loads every file with its own error handler and prints `RESULT <file> <number of rows> <errors>`,
+/// where the errors are `NONE` if the handler was not called.
+void _expectReported(ProcessResult run, List<File> files) {
   final output = '${run.stdout}';
   final results = {
-    for (final match in RegExp(r'^RESULT (\S+) (.*)$', multiLine: true).allMatches(output)) match[1]!.split('/').last: match[2]!,
+    for (final match in RegExp(r'^RESULT (\S+) (\d+) (.*)$', multiLine: true).allMatches(output))
+      match[1]!.split('/').last: (rows: int.parse(match[2]!), errors: match[3]!),
   };
 
   final wrong = <String>[];
   for (final file in files) {
     final name = file.path.split('/').last;
     final result = results[name];
-    final good = name == 'good.json';
-    if (result == null || (good ? result != 'OK' : !result.startsWith('FAILED '))) //
-      wrong.add('$name: ${result ?? 'no result'}');
+    final rows = name == 'missing_table.json' ? 0 : 2;
+    if (result == null || result.rows != rows || (result.errors == 'NONE') != (name == 'good.json')) //
+      wrong.add('$name: ${result ?? 'not loaded'}');
   }
   expect(wrong, isEmpty, reason: '$output\n${run.stderr}');
 
-  final both = results['two_faults.json']!;
-  expect(both, allOf(contains('Title'), contains('Nothing')));
+  expect(results['two_faults.json']!.errors, allOf(contains('Title'), contains('Nothing')));
 }
 
 Future<ProcessResult?> _tryRun(String executable, List<String> arguments, {Map<String, String>? environment}) async {
@@ -180,7 +183,7 @@ Future<ProcessResult?> _tryRun(String executable, List<String> arguments, {Map<S
 }
 
 Future<void> _inTemporaryFolder(Future<void> Function(Directory folder) body) async {
-  final folder = Directory.systemTemp.createTempSync('gceditor_strict_loading_test');
+  final folder = Directory.systemTemp.createTempSync('gceditor_loading_errors_test');
   try {
     await body(folder);
   } finally {
@@ -210,12 +213,12 @@ String? _findJackson() {
 void main() {
   const timeout = Timeout(Duration(minutes: 10));
 
-  test('The generated Rust loader is strict', () async {
+  test('The generated Rust loader reports problems and goes on', () async {
     await _inTemporaryFolder((folder) async {
       final sources = Directory('${folder.path}/src')..createSync();
       File('${folder.path}/Cargo.toml').writeAsStringSync('''
 [package]
-name = "strict_loading_check"
+name = "loading_errors_check"
 version = "0.0.0"
 edition = "2024"
 
@@ -248,11 +251,17 @@ serde_json = "1"
       expect(generated.success, isTrue, reason: generated.error);
       main.writeAsStringSync('''
 mod model_root;
+use std::{cell::RefCell, rc::Rc};
 fn main() {
     for path in std::env::args().skip(1) {
-        match model_root::ModelRoot::parse(&std::fs::read_to_string(&path).unwrap()) {
-            Ok(_) => println!("RESULT {path} OK"),
-            Err(errors) => println!("RESULT {path} FAILED {}", errors.replace('\\n', " ;; ")),
+        let errors = Rc::new(RefCell::new(Vec::new()));
+        let collected = errors.clone();
+        let mut context = model_root::ParserContext::new(move |e| collected.borrow_mut().push(e.message));
+        let text = std::fs::read_to_string(&path).unwrap();
+        if let Some(root) = model_root::ModelRoot::parse_with_context(&text, &mut context) {
+            let errors = errors.borrow();
+            let errors = if errors.is_empty() { "NONE".to_string() } else { errors.join(" ;; ") };
+            println!("RESULT {path} {} {errors}", root.tables.items.len());
         }
     }
 }
@@ -260,11 +269,11 @@ fn main() {
       final files = await _writeData(folder, model);
       final run = await cargo(['run', '--', ...files.map((f) => f.path)]);
       expect(run!.exitCode, 0, reason: '${run.stderr}');
-      _expectStrict(run, files);
+      _expectReported(run, files);
     });
   }, timeout: timeout);
 
-  test('The generated C# loader is strict', () async {
+  test('The generated C# loader reports problems and goes on', () async {
     await _inTemporaryFolder((folder) async {
       final version = await _tryRun('dotnet', ['--version']);
       if (version == null || version.exitCode != 0) {
@@ -298,25 +307,19 @@ using Test;
 
 foreach (var path in args)
 {
-    try
-    {
-        ModelRoot.Parse(File.ReadAllText(path), null, _ => { });
-        Console.WriteLine(\$"RESULT {path} OK");
-    }
-    catch (GceditorParseException e)
-    {
-        Console.WriteLine(\$"RESULT {path} FAILED {string.Join(" ;; ", e.Errors)}");
-    }
+    var errors = new System.Collections.Generic.List<string>();
+    var root = ModelRoot.Parse(File.ReadAllText(path), null, e => errors.Add(e.Message));
+    Console.WriteLine(\$"RESULT {path} {root.Tables.Items.Count} {(errors.Count == 0 ? "NONE" : string.Join(" ;; ", errors))}");
 }
 ''');
       final files = await _writeData(folder, model);
       final run = await Process.run('dotnet', ['run', '--project', '${folder.path}/check.csproj', '--', ...files.map((f) => f.path)]);
       expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
-      _expectStrict(run, files);
+      _expectReported(run, files);
     });
   }, timeout: timeout);
 
-  test('The generated Java loader is strict', () async {
+  test('The generated Java loader reports problems and goes on', () async {
     await _inTemporaryFolder((folder) async {
       final compiler = await _tryRun('javac', ['-version']);
       final jackson = _findJackson();
@@ -339,12 +342,9 @@ foreach (var path in args)
 public class Program {
     public static void main(String[] args) throws Exception {
         for (var path : args) {
-            try {
-                ModelRoot.GceditorJsonParser.Parse(java.nio.file.Files.readString(java.nio.file.Path.of(path)), null, error -> {});
-                System.out.println("RESULT " + path + " OK");
-            } catch (ModelRoot.GceditorJsonParser.GceditorParseException e) {
-                System.out.println("RESULT " + path + " FAILED " + String.join(" ;; ", e.errors));
-            }
+            var errors = new java.util.ArrayList<String>();
+            var root = ModelRoot.GceditorJsonParser.Parse(java.nio.file.Files.readString(java.nio.file.Path.of(path)), null, error -> errors.add(error.getMessage()));
+            System.out.println("RESULT " + path + " " + root.Tables.getItems().size() + " " + (errors.isEmpty() ? "NONE" : String.join(" ;; ", errors)));
         }
     }
 }
@@ -357,11 +357,11 @@ public class Program {
       final files = await _writeData(folder, model);
       final run = await Process.run('java', ['-cp', classPath, 'Program', ...files.map((f) => f.path)]);
       expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
-      _expectStrict(run, files);
+      _expectReported(run, files);
     });
   }, timeout: timeout);
 
-  test('The generated GDScript loader is strict', () async {
+  test('The generated GDScript loader reports problems and goes on', () async {
     await _inTemporaryFolder((folder) async {
       String? godot;
       for (final candidate in [Platform.environment['GODOT'], 'godot4', 'godot']) {
@@ -392,14 +392,10 @@ extends SceneTree
 
 func _init() -> void:
 	for path in OS.get_cmdline_user_args():
-		var context = ModelRoot.ParserContext.new(func(_error): pass)
-		var root = ModelRoot.parse(FileAccess.get_file_as_string(path), null, Callable(), context)
-		if root != null and context.errors.is_empty():
-			print("RESULT %s OK" % path)
-		elif root == null:
-			print("RESULT %s FAILED %s" % [path, " ;; ".join(context.errors)])
-		else:
-			print("RESULT %s LOADED_WITH_ERRORS" % path)
+		var errors: Array[String] = []
+		var root = ModelRoot.parse(FileAccess.get_file_as_string(path), null, func(error): errors.append(error.message))
+		if root != null:
+			print("RESULT %s %d %s" % [path, root.tables.Items.size(), "NONE" if errors.is_empty() else " ;; ".join(errors)])
 	quit()
 ''');
       // Registers the classes of the project.
@@ -408,7 +404,7 @@ func _init() -> void:
 
       final files = await _writeData(folder, model);
       final run = await Process.run(godot, ['--headless', '--path', folder.path, '--script', 'res://check.gd', '--', ...files.map((f) => f.path)]);
-      _expectStrict(run, files);
+      _expectReported(run, files);
     });
   }, timeout: timeout);
 }

@@ -95,8 +95,6 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
               : '''    public static class ParserContext
     {
         public Consumer<ErrorData> onError;
-        /** Every problem found so far. Loading fails if there is any. */
-        public final java.util.List<String> errors = new java.util.ArrayList<>();
         /** What is being read, to tell where a problem is. */
         public String location;
 
@@ -119,7 +117,6 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
         {
             if (location != null)
                 message = location + ": " + message;
-            errors.add(message);
             if (onError != null)
                 onError.accept(new ErrorData(entity, exception, message));
         }
@@ -1416,25 +1413,6 @@ class RectangleInt {
             public ParserContext(Consumer<ErrorData> onError) { super(onError); }
         }
 
-        /** Thrown by Parse when the data has problems. Nothing is loaded then. */
-        public static class GceditorParseException extends RuntimeException
-        {
-            public final java.util.List<String> errors;
-
-            public GceditorParseException(java.util.List<String> errors)
-            {
-                super("Failed to parse the data:\\n" + String.join("\\n", errors));
-                this.errors = errors;
-            }
-        }
-
-        private static void ThrowIfFailed({${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context, int errorsBefore)
-        {
-            context.location = null;
-            if (context.errors.size() > errorsBefore)
-                throw new GceditorParseException(new java.util.ArrayList<>(context.errors.subList(errorsBefore, context.errors.size())));
-        }
-
         public static void DefaultOnError(ErrorData error)
         {
             var message = error != null ? (error.getMessage() != null ? error.getMessage() : (error.getException() != null ? error.getException().getMessage() : "Unknown error")) : "Unknown error";
@@ -1458,14 +1436,13 @@ class RectangleInt {
             if (onError != null && context.onError == null)
                 context.onError = onError;
 
-            var errorsBefore = context.errors.size();
             context.location = null;
             _inlineItemsCounter.clear();
 
             if (jsonText == null || jsonText.isEmpty())
             {
                 context.logError("jsonText is null or empty");
-                ThrowIfFailed(context, errorsBefore);
+                return root;
             }
 
             var emptyCollectionFactory = new EmptyCollectionFactory();
@@ -1483,19 +1460,22 @@ class RectangleInt {
             catch (Exception ex)
             {
                 context.logError("Failed to deserialize json: " + ex.getMessage(), null, ex);
-                ThrowIfFailed(context, errorsBefore);
+                return root;
             }
 
             if (jsonRoot == null || jsonRoot.tables == null)
             {
                 context.logError("Deserialized json root or tables is null");
-                ThrowIfFailed(context, errorsBefore);
+                return root;
             }
 
             for (var tableName : new String[] {{${_paramTableNames}} })
             {
                 if (jsonRoot.tables.get(tableName) == null)
+                {
                     context.logError("The table '" + tableName + "' is missing");
+                    jsonRoot.tables.put(tableName, new ArrayList<>());
+                }
             }
 
             for (var tableEntry : jsonRoot.tables.entrySet())
@@ -1533,7 +1513,7 @@ class RectangleInt {
             for (var objectId : allClasses)
                 objectsByIds.put(objectId, AssignValues(objectsByIds.get(objectId), objectsByIds, valuesByIds.get(objectId), emptyCollectionFactory, context));
 
-            ThrowIfFailed(context, errorsBefore);
+            context.location = null;
 
             try
             {
@@ -1551,7 +1531,6 @@ class RectangleInt {
             }
 
             _inlineItemsCounter.clear();
-            ThrowIfFailed(context, errorsBefore);
 
             return root;
         }

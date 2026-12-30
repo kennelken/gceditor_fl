@@ -940,15 +940,12 @@ class ParserContext extends RefCounted:
 	func _init(p_on_error: Callable = Callable()):
 		on_error = p_on_error
 
-	## Every problem found so far. Loading fails if there is any.
-	var errors: Array[String] = []
 	## What is being read, to tell where a problem is.
 	var location: String = ""
 
 	func log_error(p_message: String, p_entity: RefCounted = null) -> void:
 		if not location.is_empty():
 			p_message = "%s: %s" % [location, p_message]
-		errors.append(p_message)
 		if on_error.is_valid():
 			on_error.call(ErrorData.new(p_entity, p_message))
 		else:
@@ -965,31 +962,30 @@ static func _get_inline_row_id(owner_id: String) -> String:
 	_inline_items_counter[owner_id] = count + 1
 	return "%s#%03d" % [owner_id, count]
 
-## Returns null if there is any problem in the data. All of them are passed to the context.
+## Problems of the data are passed to the error handler and loading goes on.
 static func parse(json_text: String, root: {${_paramPrefix}}Root{${_paramPostfix}} = null, on_error: Callable = Callable(), context: ParserContext = null) -> {${_paramPrefix}}Root{${_paramPostfix}}:
 	if context == null:
 		context = ParserContext.new(on_error)
 	elif on_error.is_valid() and not context.on_error.is_valid():
 		context.on_error = on_error
 
-	var errors_before = context.errors.size()
 	context.location = ""
 	_inline_items_counter.clear()
 
 	if json_text.is_empty():
 		context.log_error("json_text is empty")
-		return null
+		return root
 
 	var parsed_json = JSON.parse_string(json_text)
 	if parsed_json == null or not (parsed_json is Dictionary):
 		context.log_error("Failed to parse JSON string or root is not an object")
-		return null
+		return root
 
 	var json_root: Dictionary = parsed_json
 	var json_tables = json_root.get("tables", {})
 	if not (json_tables is Dictionary):
 		context.log_error("tables in JSON root is missing or invalid")
-		return null
+		return root
 
 	for table_name in [{${_paramTableNames}}]:
 		if not (json_tables.get(table_name) is Array):
@@ -1040,8 +1036,6 @@ static func parse(json_text: String, root: {${_paramPrefix}}Root{${_paramPostfix
 		objects_by_ids[obj_id] = _assign_values(objects_by_ids[obj_id], objects_by_ids, values_by_ids.get(obj_id, {}), context)
 
 	context.location = ""
-	if context.errors.size() > errors_before:
-		return null
 
 	if root == null:
 		root = {${_paramPrefix}}Root{${_paramPostfix}}.new()

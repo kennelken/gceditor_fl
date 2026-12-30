@@ -1791,9 +1791,6 @@ using Rectangle = System.Drawing.RectangleF;
     {
         public Action<ErrorData> OnError { get; set; }
 
-        /// <summary>Every problem found so far. Loading fails if there is any.</summary>
-        public List<string> Errors { get; } = new List<string>();
-
         /// <summary>What is being read, to tell where a problem is.</summary>
         public string Location { get; set; }
 
@@ -1806,19 +1803,7 @@ using Rectangle = System.Drawing.RectangleF;
         {
             if (!string.IsNullOrEmpty(Location))
                 message = \$"{Location}: {message}";
-            Errors.Add(message);
             OnError?.Invoke(new ErrorData(entity, exception, message));
-        }
-    }
-
-    /// <summary>Thrown by Parse when the data has problems. Nothing is loaded then.</summary>
-    public class GceditorParseException : Exception
-    {
-        public IReadOnlyList<string> Errors { get; }
-
-        public GceditorParseException(IReadOnlyList<string> errors) : base("Failed to parse the data:\\n" + string.Join("\\n", errors))
-        {
-            Errors = errors;
         }
     }
 
@@ -1842,20 +1827,13 @@ using Rectangle = System.Drawing.RectangleF;
             if (onError != null && context.OnError == null)
                 context.OnError = onError;
 
-            var errorsBefore = context.Errors.Count;
             context.Location = null;
             _inlineItemsCounter.Clear();
-
-            void ThrowIfFailed()
-            {
-                if (context.Errors.Count > errorsBefore)
-                    throw new GceditorParseException(context.Errors.GetRange(errorsBefore, context.Errors.Count - errorsBefore));
-            }
 
             if (string.IsNullOrEmpty(jsonText))
             {
                 context.LogError("jsonText is null or empty");
-                ThrowIfFailed();
+                return root;
             }
 
             EmptyCollectionFactory emptyCollectionFactory = new EmptyCollectionFactory();
@@ -1876,20 +1854,22 @@ using Rectangle = System.Drawing.RectangleF;
             catch (Exception ex)
             {
                 context.LogError(\$"Failed to deserialize json: {ex.Message}", null, ex);
-                jsonRoot = null;
-                ThrowIfFailed();
+                return root;
             }
 
             if (jsonRoot == null || jsonRoot.tables == null)
             {
                 context.LogError("Deserialized json root or tables is null");
-                ThrowIfFailed();
+                return root;
             }
 
             foreach (var tableName in new string[] {{${_paramTableNames}} })
             {
                 if (!jsonRoot.tables.TryGetValue(tableName, out var rows) || rows == null)
+                {
                     context.LogError(\$"The table '{tableName}' is missing");
+                    jsonRoot.tables[tableName] = new List<Dictionary<string, object>>();
+                }
             }
 
             foreach (var tableEntry in jsonRoot.tables)
@@ -1945,7 +1925,6 @@ using Rectangle = System.Drawing.RectangleF;
                 objectsByIds[objectId] = AssignValues(objectsByIds[objectId], objectsByIds, valuesByIds[objectId], emptyCollectionFactory, context);
 
             context.Location = null;
-            ThrowIfFailed();
 
             try
             {
@@ -1967,7 +1946,6 @@ using Rectangle = System.Drawing.RectangleF;
             }
 
             _inlineItemsCounter.Clear();
-            ThrowIfFailed();
 
             return root;
         }

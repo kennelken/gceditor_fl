@@ -2355,8 +2355,6 @@ pub struct ErrorData {
 
 pub struct ParserContext {
     pub on_error: Box<dyn FnMut(ErrorData)>,
-    /// Every problem found so far. Loading fails if there is any.
-    pub errors: Vec<String>,
     location: String,
     field: &'static str,
 }
@@ -2367,7 +2365,6 @@ impl Default for ParserContext {
             on_error: Box::new(|err| {
                 eprintln!("[ERROR] {}", err.message);
             }),
-            errors: Vec::new(),
             location: String::new(),
             field: "",
         }
@@ -2378,7 +2375,6 @@ impl ParserContext {
     pub fn new<F: FnMut(ErrorData) + 'static>(on_error: F) -> Self {
         Self {
             on_error: Box::new(on_error),
-            errors: Vec::new(),
             location: String::new(),
             field: "",
         }
@@ -2390,7 +2386,6 @@ impl ParserContext {
             let dot = if self.field.is_empty() { "" } else { "." };
             message = format!("{}{dot}{}: {message}", self.location, self.field);
         }
-        self.errors.push(message.clone());
         (self.on_error)(ErrorData { message });
     }
 }
@@ -2400,12 +2395,11 @@ impl ParserContext {
 
   static const String _rootParseMethodsTemplate = '''    pub fn parse(json_text: &str) -> Result<Self, String> {
         let mut context = ParserContext::default();
-        Self::parse_with_context(json_text, &mut context).ok_or_else(|| format!("Failed to parse ModelRoot:\n{}", context.errors.join("\n")))
+        Self::parse_with_context(json_text, &mut context).ok_or_else(|| "Failed to parse ModelRoot".to_string())
     }
 
-    /// Returns `None` if there is any problem in the data. All of them are passed to the context.
+    /// Problems of the data are passed to the context and loading goes on. `None` means that nothing could be read.
     pub fn parse_with_context(json_text: &str, context: &mut ParserContext) -> Option<Self> {
-        let errors_before = context.errors.len();
         if json_text.is_empty() {
             context.log_error("json_text is empty");
             return None;
@@ -2454,9 +2448,6 @@ impl ParserContext {
 {${_paramIndexBuilders}}
 {${_paramPendingIdResolvers}}
 {${_paramListBuilders}}
-        if context.errors.len() > errors_before {
-            return None;
-        }
         Some(root)
     }''';
 
