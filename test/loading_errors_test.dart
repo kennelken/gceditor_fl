@@ -278,11 +278,19 @@ serde_json = "1"
 mod model_root;
 use std::{cell::RefCell, rc::Rc};
 fn main() {
+    std::panic::set_hook(Box::new(|_| {}));
+    let before = std::panic::catch_unwind(|| model_root::ModelRoot::global().tables.items.len());
+    assert!(before.is_err(), "there is no global root before the first load");
+    let _ = std::panic::take_hook();
+
     for path in std::env::args().skip(1) {
         let errors = Rc::new(RefCell::new(Vec::new()));
         let collected = errors.clone();
         let text = std::fs::read_to_string(&path).unwrap();
         if let Ok(root) = model_root::ModelRoot::parse_with_error_handler(&text, move |e| collected.borrow_mut().push(e.message)) {
+            assert!(std::ptr::eq(root, model_root::ModelRoot::global()), "the latest load is the global one");
+            assert!(model_root::ModelRoot::parse("").is_err());
+            assert!(std::ptr::eq(root, model_root::ModelRoot::global()), "a failed load changes nothing");
             let errors = errors.borrow();
             let errors = if errors.is_empty() { "NONE".to_string() } else { errors.join(" ;; ") };
             println!("RESULT {path} {} {errors}", root.tables.items.len());
@@ -290,16 +298,16 @@ fn main() {
                 let lists = &root.lists;
                 println!(
                     "LISTED {} {} {} {} {}",
-                    lists.gear.first(&root).level,
-                    lists.spot.spot_a(&root).depth,
-                    lists.spot.spot_b(&root).depth,
-                    lists.spots.spot_a(&root).depth,
-                    lists.gear.first(&root).spot.and_then(|id| id.get(&root)).unwrap().depth
+                    lists.gear.first().level,
+                    lists.spot.spot_a().depth,
+                    lists.spot.spot_b().depth,
+                    lists.spots.spot_a().depth,
+                    lists.gear.first().spot.and_then(|id| id.get()).unwrap().depth
                 );
             }
             if path.ends_with("missing_table.json") {
                 std::panic::set_hook(Box::new(|info| println!("PANIC {info}")));
-                assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| root.lists.gear.first(&root).level)).is_err());
+                assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| root.lists.gear.first().level)).is_err());
                 let _ = std::panic::take_hook();
             }
         }

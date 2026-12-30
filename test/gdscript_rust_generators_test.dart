@@ -240,6 +240,7 @@ void main() {
       heroClass.interfaces = ['Character'];
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -439,7 +440,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final optionsText = find.text('Options (2/5)');
+    final optionsText = find.text('Options (3/6)');
     expect(optionsText, findsOneWidget);
 
     await tester.tap(optionsText);
@@ -449,16 +450,17 @@ void main() {
     expect(find.text('glam'), findsOneWidget);
     expect(find.text('serde'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
+    expect(find.text('global root'), findsOneWidget);
     expect(find.text('embed data'), findsOneWidget);
 
     await tester.tap(find.text('Fory'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (3/5)'), findsOneWidget);
+    expect(find.text('Options (4/6)'), findsOneWidget);
     expect(find.text('glam'), findsOneWidget);
 
     await tester.tap(find.text('glam'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (4/5)'), findsOneWidget);
+    expect(find.text('Options (5/6)'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
   });
 
@@ -569,6 +571,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -678,6 +681,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -750,6 +754,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -808,6 +813,7 @@ void main() {
 
       // 1. useBevyMath=false, useGlam=false, useSerde=false, useFory=true
       final foryGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_fory'
@@ -836,6 +842,7 @@ void main() {
 
       // 2. useSerde=true emits #[serde(rename = "...")]
       final serdeGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_serde'
@@ -875,6 +882,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final glamForyGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_glam_fory'
@@ -898,6 +906,7 @@ void main() {
       expect(glamForyCode.contains('pub bounds: Rect,'), isTrue);
 
       final bevyForyGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_bevy_fory'
@@ -1036,6 +1045,7 @@ void main() {
 
       // 1. Rust embedData
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_embed'
@@ -1190,6 +1200,7 @@ void main() {
 
       for (final embed in [false, true]) {
         final rustGen = GeneratorRust()
+          ..useGlobalRoot = false
           ..prefix = 'Model'
           ..postfix = ''
           ..fileName = embed ? 'model_embed' : 'model_json'

@@ -523,6 +523,7 @@ class GeneratorsItemViewState extends State<GeneratorsItemView> {
               (label: 'glam', get: () => current().useGlam, set: (v) => current().useGlam = v),
               (label: 'serde', get: () => current().useSerde, set: (v) => current().useSerde = v),
               (label: 'Fory', get: () => current().useFory, set: (v) => current().useFory = v),
+              (label: 'global root', get: () => current().useGlobalRoot, set: (v) => current().useGlobalRoot = v),
               (label: 'embed data', get: () => current().embedData, set: (v) => current().embedData = v),
             ];
           }),

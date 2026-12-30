@@ -249,18 +249,23 @@ const _rustDumper = r'''
 macro_rules! dump {
     ($root:expr) => {{
         let t = &$root.tables;
-        for row in &t.gears { println!("{:#?}", row); }
+        for row in &t.gears {
+            println!("{:#?}", row);
+            // References are followed without being given the root.
+            println!("{:#?}", row.one_row.and_then(|id| id.get()).map(|r| &r.id));
+            println!("{:#?}", row.one_base_row.and_then(|id| id.get()).map(|r| r.id().to_string()));
+        }
         for row in &t.marks { println!("{:#?}", row); }
         for row in &t.spots { println!("{:#?}", row); }
         for row in &t.more_spots { println!("{:#?}", row); }
         for row in &t.tools { println!("{:#?}", row); }
         let l = &$root.lists;
-        println!("{:#?}", l.gear.gear_first(&$root));
-        println!("{:#?}", l.spot.spot_a(&$root));
-        println!("{:#?}", l.spot.spot_b(&$root));
-        println!("{:#?}", l.base.tool_only(&$root));
-        println!("{:#?}", l.spots.spot_a(&$root));
-        println!("{:#?}", l.tools.tool_only(&$root));
+        println!("{:#?}", l.gear.gear_first());
+        println!("{:#?}", l.spot.spot_a());
+        println!("{:#?}", l.spot.spot_b());
+        println!("{:#?}", l.base.tool_only());
+        println!("{:#?}", l.spots.spot_a());
+        println!("{:#?}", l.tools.tool_only());
         let mut paths: Vec<_> = $root.path_by_enum.iter().collect();
         paths.sort_by_key(|e| e.0);
         println!("{:#?}", paths);

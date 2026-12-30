@@ -238,7 +238,8 @@ class DbModelFactory {
           ..useBevyMath = true
           ..useGlam = false
           ..useSerde = true
-          ..useFory = false;
+          ..useFory = false
+          ..useGlobalRoot = true;
     }
   }
 }

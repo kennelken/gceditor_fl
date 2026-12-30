@@ -72,29 +72,29 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
         _paramStructs: _getStructs(model, data),
         _paramItemKindEnum: _getItemKindEnum(model, data),
         _paramTablesStruct: _getTablesStruct(model, data),
-        _paramListsStruct: _getListsStruct(model, data),
+        _paramListsStruct: _withGlobalRoot(data, _getListsStruct(model, data)),
         _paramTableClassMap: _getTableClassMap(model, data),
         _paramIndexFields: _getIndexFields(model, data),
         _paramModelItemImpls: _getModelItemImpls(model, data),
-        _paramReferenceAccessors: _getReferenceAccessors(model, data),
+        _paramReferenceAccessors: _withGlobalRoot(data, _getReferenceAccessors(model, data)),
         _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
         _paramTraits: _getTraits(model, data),
         _paramGeometryImports: _getGeometryImports(data),
         _paramSerializerImports: _getSerializerImports(data),
         _paramColorDerive: _idStructDerive(data, copy: true),
         _paramGeometryFallbackStructs: _getGeometryFallbackStructs(data),
-        _paramTypedIds: _getTypedIds(model, data),
-        _paramTypedIdLookupImpls: _getTypedIdLookupImpls(model, data),
+        _paramTypedIds: _typedIdsWithGlobalRoot(data, _getTypedIds(model, data)),
+        _paramTypedIdLookupImpls: _withGlobalRoot(data, _getTypedIdLookupImpls(model, data)),
         _paramRegisterModelTypes: _getRegisterModelTypes(model, data),
         _paramParserContextSection: data.embedData ? '' : _parserContextSection,
-        _paramRootInitMethods: data.embedData
+        _paramRootInitMethods: _rootInitWithGlobalRoot(data, data.embedData
             ? _getEmbeddedRootCreateMethod(model, data, additionalInfo, indexBuilders, listBuilders)
             : _rootParseMethodsTemplate.format({
                 _paramTableParsers: _getTableParsers(model, data),
                 _paramIndexBuilders: indexBuilders,
                 _paramPendingIdResolvers: _getPendingIdResolvers(model, data),
                 _paramListBuilders: listBuilders,
-              }),
+              })),
         _paramParsingHelpersSection: data.embedData ? '' : _parsingHelpersSection,
       });
 
@@ -510,6 +510,88 @@ impl ${pair.$1} {
       return _typedIdStructName(model, data, targetClass.id);
     }
     return null;
+  }
+
+  // With a global root the methods that would ask for the root take it from the global. It is done by rewriting the
+  // signatures of the code generated without it, which all have the same shape.
+
+  String _rootTypeName(GeneratorRust data) => '${data.prefix}Root${data.postfix}';
+
+  RegExp _methodWithRoot(GeneratorRust data) =>
+      RegExp('pub fn ([\\w#]+)<\'a>\\((&self|self), root: &\'a ${_rootTypeName(data)}\\) -> (.*) \\{\n');
+
+  /// Accessors of references and of the "export list".
+  String _withGlobalRoot(GeneratorRust data, String code) {
+    if (!data.useGlobalRoot) return code;
+    return code
+        .replaceAllMapped(
+            _methodWithRoot(data),
+            (m) => 'pub fn ${m[1]}(${m[2]}) -> ${m[3]!.replaceAll("\'a", "\'static")} {\n'
+                '${_indent}${_indent}let root = ${_rootTypeName(data)}::global();\n')
+        .replaceAll('id.get(root)', 'id.get_in(root)')
+        .replaceAll("Ref<'a>>(id)", "Ref<'static>>(id)");
+  }
+
+  /// Typed ids keep a way to ask a root that is not the global one.
+  String _typedIdsWithGlobalRoot(GeneratorRust data, String code) {
+    if (!data.useGlobalRoot) return code;
+    return code
+        .replaceAllMapped(
+            _methodWithRoot(data),
+            (m) => 'pub fn get(self) -> ${m[3]!.replaceAll("\'a", "\'static")} {\n'
+                '${_indent}${_indent}self.get_in(${_rootTypeName(data)}::global())\n'
+                '${_indent}}\n'
+                '\n'
+                '${_indent}pub fn get_in<\'a>(self, root: &\'a ${_rootTypeName(data)}) -> ${m[3]} {\n')
+        .replaceAll('id.get(root)', 'id.get_in(root)');
+  }
+
+  /// Makes `parse` or `create` keep the root in the global and give a reference to it.
+  String _rootInitWithGlobalRoot(GeneratorRust data, String code) {
+    if (!data.useGlobalRoot) return code;
+    final root = _rootTypeName(data);
+    String replace(String code, String from, String to) {
+      if (!code.contains(from)) throw Exception('The generator of the global root did not find "$from"');
+      return code.replaceAll(from, to);
+    }
+
+    if (data.embedData) {
+      // The data is a part of the program: it is built once, when it is first asked for.
+      return '''    /// The data built into the program. The same root every time.
+    pub fn create() -> &'static Self {
+        static GLOBAL_ROOT: std::sync::OnceLock<$root> = std::sync::OnceLock::new();
+        GLOBAL_ROOT.get_or_init(Self::build)
+    }
+
+    pub fn global() -> &'static Self {
+        Self::create()
+    }
+
+''' +
+          replace(code, 'pub fn create() -> Self {', 'fn build() -> Self {');
+    }
+
+    code = replace(code, '-> Result<Self, String>', '-> Result<&\'static Self, String>');
+    code = replace(code, '-> Option<Self>', '-> Option<&\'static Self>');
+    code = replace(code, 'Some(root)\n', 'Some(Self::set_global(root))\n');
+    return '''    /// The root of the latest successful load. Panics before the first one.
+    pub fn global() -> &'static Self {
+        Self::global_slot().read().unwrap().expect("$root is not loaded yet: parse it first")
+    }
+
+    /// Every load is kept for the rest of the run, so that references to an earlier one stay valid.
+    fn set_global(root: Self) -> &'static Self {
+        let root: &'static Self = Box::leak(Box::new(root));
+        *Self::global_slot().write().unwrap() = Some(root);
+        root
+    }
+
+    fn global_slot() -> &'static std::sync::RwLock<Option<&'static $root>> {
+        static GLOBAL_ROOT: std::sync::RwLock<Option<&'static $root>> = std::sync::RwLock::new(None);
+        &GLOBAL_ROOT
+    }
+
+$code''';
   }
 
   String _getTypedIds(DbModel model, GeneratorRust data) {

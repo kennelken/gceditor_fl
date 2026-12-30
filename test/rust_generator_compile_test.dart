@@ -16,6 +16,7 @@ import 'package:gceditor/model/db/generator_gdscript.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/db_model_problems.dart';
+import 'package:gceditor/model/state/db_model_factory.dart';
 import 'package:gceditor/server/generators/generator_gdscript_runner.dart';
 import 'package:gceditor/server/generators/generator_rust_runner.dart';
 import 'package:gceditor/server/generators/generators_job.dart';
@@ -181,6 +182,10 @@ List<GeneratorRust> _everySetting() => [
         ..useBevyMath = false
         ..useGlam = false
         ..useSerde = false,
+      _rustSettings('without_global_root')..useGlobalRoot = false,
+      _rustSettings('embedded_without_global_root')
+        ..useGlobalRoot = false
+        ..embedData = true,
     ];
 
 /// Generates one module for every setting of [variants] into a new crate and runs `cargo check` on it.
@@ -303,6 +308,29 @@ void main() {
     } finally {
       outputFolder.deleteSync(recursive: true);
     }
+  });
+
+  test('A value type that holds itself is reported for C#', () {
+    final model = DbModel();
+    model.classes.addAll([
+      _class('Chain', [_field('Next', ClassFieldType.reference, classId: 'Link'), _field('Count', ClassFieldType.int)], type: ClassType.valueType),
+      _class('Link', [_field('Back', ClassFieldType.reference, classId: 'Chain')], type: ClassType.valueType),
+      // Holding one of the above, or a collection of its own type, is fine.
+      _class('Holder', [_field('First', ClassFieldType.reference, classId: 'Chain'), _list('Others', ClassFieldType.reference, classId: 'Holder')],
+          type: ClassType.valueType),
+      _class('Node', [_field('Parent', ClassFieldType.reference, classId: 'Node')]),
+    ]);
+    model.cache.invalidate();
+
+    Iterable<String> reported(GeneratorType generator) {
+      model.settings.generators = [DbModelFactory.generator(generator)];
+      return computeProblems(jsonEncode(model.toJson()))
+          .where((p) => p.type == ProblemType.unsupportedRecursiveValueType)
+          .map((p) => '${p.severity.name} ${p.classId}.${p.fieldId}');
+    }
+
+    expect(reported(GeneratorType.csharp), ['error Chain.Next', 'error Link.Back']);
+    expect(reported(GeneratorType.java), isEmpty);
   });
 
   test('GDScript generator accepts the same model', () async {

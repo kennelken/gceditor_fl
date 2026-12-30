@@ -439,6 +439,12 @@ abstract class AppLocalizations {
   ///
   ///
   /// In en, this message translates to:
+  /// **'Value type holds itself'**
+  String get problemUnsupportedRecursiveValueType;
+
+  ///
+  ///
+  /// In en, this message translates to:
   /// **'Unsupported dictionary key type'**
   String get problemUnsupportedDictionaryKeyType;
 

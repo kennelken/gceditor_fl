@@ -28,6 +28,10 @@ class GeneratorRust extends BaseGenerator {
   @JsonKey(defaultValue: false)
   bool embedData = false;
 
+  /// Keep the loaded root in a global, so that the generated methods take no root. See the runner.
+  @JsonKey(defaultValue: true)
+  bool useGlobalRoot = true;
+
   GeneratorRust() {
     $type = GeneratorType.rust;
   }
