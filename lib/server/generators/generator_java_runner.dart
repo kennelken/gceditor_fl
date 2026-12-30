@@ -232,8 +232,11 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
 
       final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
 
-      final allItems =
-          model.cache.allDataTables.where((element) => thisAndParentClasses.contains(element.classId)).toMap((e) => MapEntry(e.classId, e.rows));
+      // Every row of every table: a class can have several tables.
+      final allItems = [
+        for (final table in model.cache.allDataTables.where((t) => thisAndParentClasses.contains(t.classId)))
+          for (final row in table.rows) (classId: table.classId, rowId: row.id),
+      ];
 
       final classDefinition = _classItemsListTemplate.format(
         {
@@ -242,23 +245,23 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
           _paramPostfix: data.postfix,
           _paramClass: classEntity.id,
           _paramMetaEntityType: MetaEntityType.Class.name,
-          _paramItemsListPropertiesList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListPropertyEntryTemplate.format({
+          _paramItemsListPropertiesList: allItems
+              .map((row) => _paramItemsListPropertyEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
-          _paramItemsListConstructorList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListConstructorEntryTemplate.format({
+          _paramItemsListConstructorList: allItems
+              .map((row) => _paramItemsListConstructorEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
         },
       );

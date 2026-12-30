@@ -88,6 +88,8 @@ DbModel _sampleModel() {
     _table('Weapons', 'Weapon', ['Weapon_Sword', 'Weapon_Bow']),
     _table('Armors', 'Armor', ['Armor_Vest']),
     _table('AllTypesTable', 'AllTypes', ['AllTypes_First']),
+    // A value type that has rows of its own besides being stored inline.
+    _table('Costs', 'Cost', ['Cost_First'])..exportList = true,
   ]);
 
   model.cache.invalidate();
@@ -249,6 +251,7 @@ void main() {
   test('Generated Rust compiles with "export list" on a base class', () async {
     final model = _sampleModel();
     (model.classes.firstWhere((c) => c.id == 'InventoryItem') as ClassMetaEntity).exportList = true;
+    (model.tables.first as TableMetaEntity).exportList = true;
     model.cache.invalidate();
 
     await _expectGeneratedRustCompiles(model, [_rustSettings('export_list')..useBevyMath = true]);

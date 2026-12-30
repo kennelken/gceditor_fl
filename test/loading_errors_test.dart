@@ -51,8 +51,15 @@ DbModel _model() {
     ..id = 'Cost'
     ..classType = ClassType.valueType
     ..fields = [_field('Count', ClassFieldType.int)]);
+  // A value type with rows of its own, in two tables, to be referred to and listed like a reference type.
+  model.classes.add(ClassMetaEntity()
+    ..id = 'Spot'
+    ..classType = ClassType.valueType
+    ..exportList = true
+    ..fields = [_field('Depth', ClassFieldType.int)]);
   model.classes.add(ClassMetaEntity()
     ..id = 'Gear'
+    ..exportList = true
     ..fields = [
       _field('Level', ClassFieldType.int),
       _field('Weight', ClassFieldType.float),
@@ -64,6 +71,8 @@ DbModel _model() {
       _field('Tags', ClassFieldType.list, valueType: ClassFieldType.string),
       _field('Counts', ClassFieldType.dictionary, keyType: ClassFieldType.string, valueType: ClassFieldType.int),
       _field('Costs', ClassFieldType.listInline, classId: 'Cost', valueType: ClassFieldType.reference),
+      _field('Spot', ClassFieldType.reference, classId: 'Spot'),
+      _field('Spots', ClassFieldType.list, classId: 'Spot', valueType: ClassFieldType.reference),
     ]);
 
   DataTableRow row(String id, String next) => DataTableRow()
@@ -81,7 +90,20 @@ DbModel _model() {
       DataTableCellValue.list([
         DataTableCellListInlineItem.values(values: [7]),
       ]),
+      DataTableCellValue.simple('Spot_B'),
+      DataTableCellValue.list(['Spot_A', 'Spot_B']),
     ];
+
+  TableMetaEntity spots(String id, String rowId, int depth) => TableMetaEntity()
+    ..id = id
+    ..classId = 'Spot'
+    ..exportList = true
+    ..rows = [
+      DataTableRow()
+        ..id = rowId
+        ..values = [DataTableCellValue.simple(depth)],
+    ];
+  model.tables.addAll([spots('Spots', 'Spot_A', 4), spots('MoreSpots', 'Spot_B', 5)]);
 
   model.tables.add(TableMetaEntity()
     ..id = 'Items'
@@ -172,6 +194,9 @@ void _expectReported(ProcessResult run, List<File> files) {
   expect(wrong, isEmpty, reason: '$output\n${run.stderr}');
 
   expect(results['two_faults.json']!.errors, allOf(contains('Title'), contains('Nothing')));
+
+  // The rows themselves, got from the lists of a class and of a table and through a reference.
+  expect(output, contains('LISTED 3 4 5 4 5'));
 }
 
 Future<ProcessResult?> _tryRun(String executable, List<String> arguments, {Map<String, String>? environment}) async {
@@ -261,6 +286,22 @@ fn main() {
             let errors = errors.borrow();
             let errors = if errors.is_empty() { "NONE".to_string() } else { errors.join(" ;; ") };
             println!("RESULT {path} {} {errors}", root.tables.items.len());
+            if path.ends_with("good.json") {
+                let lists = &root.lists;
+                println!(
+                    "LISTED {} {} {} {} {}",
+                    lists.gear.first(&root).level,
+                    lists.spot.spot_a(&root).depth,
+                    lists.spot.spot_b(&root).depth,
+                    lists.spots.spot_a(&root).depth,
+                    lists.gear.first(&root).spot.and_then(|id| id.get(&root)).unwrap().depth
+                );
+            }
+            if path.ends_with("missing_table.json") {
+                std::panic::set_hook(Box::new(|info| println!("PANIC {info}")));
+                assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| root.lists.gear.first(&root).level)).is_err());
+                let _ = std::panic::take_hook();
+            }
         }
     }
 }
@@ -269,7 +310,7 @@ fn main() {
       final run = await cargo(['run', '--', ...files.map((f) => f.path)]);
       expect(run!.exitCode, 0, reason: '${run.stderr}');
       _expectReported(run, files);
-    });
+          });
   }, timeout: timeout);
 
   test('The generated C# loader reports problems and goes on', () async {
@@ -309,12 +350,27 @@ foreach (var path in args)
     var errors = new System.Collections.Generic.List<string>();
     var root = ModelRoot.Parse(File.ReadAllText(path), null, e => errors.Add(e.Message));
     Console.WriteLine(\$"RESULT {path} {root.Tables.Items.Count} {(errors.Count == 0 ? "NONE" : string.Join(" ;; ", errors))}");
+    if (path.EndsWith("good.json"))
+        Console.WriteLine(\$"LISTED {root.Lists.Gear.First.Level} {root.Lists.Spot.Spot_A.Depth} {root.Lists.Spot.Spot_B.Depth} {root.Lists.Spots.Spot_A.Depth} {root.Lists.Gear.First.Spot.Depth}");
 }
 ''');
       final files = await _writeData(folder, model);
       final run = await Process.run('dotnet', ['run', '--project', '${folder.path}/check.csproj', '--', ...files.map((f) => f.path)]);
       expect(run.exitCode, 0, reason: '${run.stdout}\n${run.stderr}');
       _expectReported(run, files);
+
+      // The same rows built into the code instead of loaded from JSON.
+      final embedded = await GeneratorCsharpRunner().execute(folder.path, model, settings..embedData = true, _info);
+      expect(embedded.success, isTrue, reason: embedded.error);
+      File('${folder.path}/Program.cs').writeAsStringSync('''
+using System;
+using Test;
+
+var root = ModelRoot.Create();
+Console.WriteLine(\$"LISTED {root.Lists.Gear.First.Level} {root.Lists.Spot.Spot_A.Depth} {root.Lists.Spot.Spot_B.Depth} {root.Lists.Spots.Spot_A.Depth} {root.Lists.Gear.First.Spot.Depth}");
+''');
+      final embeddedRun = await Process.run('dotnet', ['run', '--project', '${folder.path}/check.csproj']);
+      expect(embeddedRun.stdout, contains('LISTED 3 4 5 4 5'), reason: '${embeddedRun.stderr}');
     });
   }, timeout: timeout);
 
@@ -344,6 +400,10 @@ public class Program {
             var errors = new java.util.ArrayList<String>();
             var root = ModelRoot.GceditorJsonParser.Parse(java.nio.file.Files.readString(java.nio.file.Path.of(path)), null, error -> errors.add(error.getMessage()));
             System.out.println("RESULT " + path + " " + root.Tables.getItems().size() + " " + (errors.isEmpty() ? "NONE" : String.join(" ;; ", errors)));
+            if (path.endsWith("good.json")) {
+                var lists = root.getLists();
+                System.out.println("LISTED " + lists.getGear().getFirst().Level + " " + lists.getSpot().getSpot_A().Depth + " " + lists.getSpot().getSpot_B().Depth + " " + lists.getSpots().getSpot_A().Depth + " " + lists.getGear().getFirst().Spot.Depth);
+            }
         }
     }
 }
@@ -395,6 +455,9 @@ func _init() -> void:
 		var root = ModelRoot.parse(FileAccess.get_file_as_string(path), null, func(error): errors.append(error.message))
 		if root != null:
 			print("RESULT %s %d %s" % [path, root.tables.Items.size(), "NONE" if errors.is_empty() else " ;; ".join(errors)])
+			if path.ends_with("good.json"):
+				var lists = root.lists
+				print("LISTED %d %d %d %d %d" % [lists.gear.First.Level, lists.spot.Spot_A.Depth, lists.spot.Spot_B.Depth, lists.spots.Spot_A.Depth, lists.gear.First.Spot.Depth])
 	quit()
 ''');
       // Registers the classes of the project.

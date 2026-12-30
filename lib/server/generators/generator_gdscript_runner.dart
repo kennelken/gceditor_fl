@@ -512,45 +512,61 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
     }
   }
 
-  String _getItemsLists(DbModel model, GeneratorGdscript data) {
-    final sb = StringBuffer();
+  /// The "export list" of classes and of tables: an object with a property for every row.
+  List<({String listName, String listClassName, String rowClassName, List<String> rowIds})> _getExportedLists(DbModel model, GeneratorGdscript data) {
+    final result = <({String listName, String listClassName, String rowClassName, List<String> rowIds})>[];
+
     for (final classEntity in model.cache.allClasses) {
       if (classEntity.exportList != true) continue;
       final className = '${data.prefix}${classEntity.id}${data.postfix}';
-      final listClassName = '$className${MetaEntityType.Class.name}$_itemsListSuffix';
+      final classIds = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
+      result.add((
+        listName: classEntity.id.toLowerCase(),
+        listClassName: '$className${MetaEntityType.Class.name}$_itemsListSuffix',
+        rowClassName: className,
+        rowIds: [
+          for (final table in model.cache.allDataTables.where((t) => classIds.contains(t.classId))) //
+            for (final row in table.rows)
+              if (row.id.isNotEmpty) row.id,
+        ],
+      ));
+    }
 
-      final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
-      final allItems =
-          model.cache.allDataTables.where((element) => thisAndParentClasses.contains(element.classId)).toMap((e) => MapEntry(e.classId, e.rows));
+    final classListNames = result.map((e) => e.listName).toSet();
+    for (final table in model.cache.allDataTables) {
+      if (table.exportList != true) continue;
+      final name = table.id.toLowerCase();
+      result.add((
+        listName: classListNames.contains(name) ? '${name}_table' : name,
+        listClassName: '${data.prefix}${table.id}${data.postfix}${MetaEntityType.Table.name}$_itemsListSuffix',
+        rowClassName: '${data.prefix}${table.classId}${data.postfix}',
+        rowIds: [
+          for (final row in table.rows)
+            if (row.id.isNotEmpty) row.id,
+        ],
+      ));
+    }
 
-      sb.writeln('class $listClassName extends RefCounted:');
-      var hasProperties = false;
-      for (final kvp in allItems.entries) {
-        for (final row in kvp.value) {
-          if (row.id.isNotEmpty) {
-            final escapedRowId = _escapeIdentifier(row.id);
-            sb.writeln('${_indent}var $escapedRowId: $className = null');
-            hasProperties = true;
-          }
-        }
+    return result;
+  }
+
+  String _getItemsLists(DbModel model, GeneratorGdscript data) {
+    final sb = StringBuffer();
+    for (final list in _getExportedLists(model, data)) {
+      sb.writeln('class ${list.listClassName} extends RefCounted:');
+      for (final rowId in list.rowIds) {
+        sb.writeln('${_indent}var ${_escapeIdentifier(rowId)}: ${list.rowClassName} = null');
       }
-      if (!hasProperties) {
+      if (list.rowIds.isEmpty) {
         sb.writeln('${_indent}pass');
       }
       sb.writeln();
       sb.writeln('${_indent}func _init(all_items: Dictionary):');
-      var hasInit = false;
-      for (final kvp in allItems.entries) {
-        for (final row in kvp.value) {
-          if (row.id.isNotEmpty) {
-            final escapedRowId = _escapeIdentifier(row.id);
-            sb.writeln('${_indent}${_indent}if all_items.has("${row.id}"):');
-            sb.writeln('${_indent}${_indent}${_indent}$escapedRowId = all_items["${row.id}"]');
-            hasInit = true;
-          }
-        }
+      for (final rowId in list.rowIds) {
+        sb.writeln('${_indent}${_indent}if all_items.has("$rowId"):');
+        sb.writeln('${_indent}${_indent}${_indent}${_escapeIdentifier(rowId)} = all_items["$rowId"]');
       }
-      if (!hasInit) {
+      if (list.rowIds.isEmpty) {
         sb.writeln('${_indent}${_indent}pass');
       }
       sb.writeln();
@@ -709,22 +725,16 @@ class GeneratorGdscriptRunner extends BaseGeneratorRunner<GeneratorGdscript> wit
 
   String _getListItemsListsDeclarations(DbModel model, GeneratorGdscript data) {
     final sb = StringBuffer();
-    for (final classEntity in model.cache.allClasses) {
-      if (classEntity.exportList != true) continue;
-      final className = '${data.prefix}${classEntity.id}${data.postfix}';
-      final listClassName = '$className${MetaEntityType.Class.name}$_itemsListSuffix';
-      sb.writeln('${_indent}var ${classEntity.id.toLowerCase()}: $listClassName = null');
+    for (final list in _getExportedLists(model, data)) {
+      sb.writeln('${_indent}var ${list.listName}: ${list.listClassName} = null');
     }
     return sb.toString();
   }
 
   String _getListItemsListAssignment(DbModel model, GeneratorGdscript data) {
     final sb = StringBuffer();
-    for (final classEntity in model.cache.allClasses) {
-      if (classEntity.exportList != true) continue;
-      final className = '${data.prefix}${classEntity.id}${data.postfix}';
-      final listClassName = '$className${MetaEntityType.Class.name}$_itemsListSuffix';
-      sb.writeln('${_indent}${_indent}${classEntity.id.toLowerCase()} = $listClassName.new(all_items)');
+    for (final list in _getExportedLists(model, data)) {
+      sb.writeln('${_indent}${_indent}${list.listName} = ${list.listClassName}.new(all_items)');
     }
     if (sb.isEmpty) {
       sb.writeln('${_indent}${_indent}pass');

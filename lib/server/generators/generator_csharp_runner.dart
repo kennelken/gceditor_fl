@@ -11,6 +11,7 @@ import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_csharp.dart';
+import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/state/custom_data_classes.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -225,8 +226,11 @@ namespace ${data.namespace}
 
       final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
 
-      final allItems =
-          model.cache.allDataTables.where((element) => thisAndParentClasses.contains(element.classId)).toMap((e) => MapEntry(e.classId, e.rows));
+      // Every row of every table: a class can have several tables.
+      final allItems = [
+        for (final table in model.cache.allDataTables.where((t) => thisAndParentClasses.contains(t.classId)))
+          for (final row in table.rows) (classId: table.classId, rowId: row.id),
+      ];
 
       final classDefinition = _classItemsListTemplate.format(
         {
@@ -235,23 +239,23 @@ namespace ${data.namespace}
           _paramPostfix: data.postfix,
           _paramClass: classEntity.id,
           _paramMetaEntityType: MetaEntityType.Class.name,
-          _paramItemsListPropertiesList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListPropertyEntryTemplate.format({
+          _paramItemsListPropertiesList: allItems
+              .map((row) => _paramItemsListPropertyEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
-          _paramItemsListConstructorList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListConstructorEntryTemplate.format({
+          _paramItemsListConstructorList: allItems
+              .map((row) => _paramItemsListConstructorEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
         },
       );
@@ -2857,8 +2861,15 @@ using Rectangle = System.Drawing.RectangleF;
     }
     sb.writeln();
 
-    // Pass 2: Populate all fields
-    for (var ti = 0; ti < allTables.length; ti++) {
+    // Pass 2: Populate all fields. Value types come first: a struct is copied wherever it is put,
+    // so it has to be complete before other rows take it.
+    bool isValueTable(TableMetaEntity t) => (model.cache.getEntity(t.classId) as ClassMetaEntity?)?.classType == ClassType.valueType;
+    for (final ti in [
+      for (var i = 0; i < allTables.length; i++)
+        if (isValueTable(allTables[i])) i,
+      for (var i = 0; i < allTables.length; i++)
+        if (!isValueTable(allTables[i])) i,
+    ]) {
       final table = allTables[ti];
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
       if (classEntity == null) continue;
@@ -2871,6 +2882,11 @@ using Rectangle = System.Drawing.RectangleF;
           final cellVal = fi < row.values.length ? row.values[fi] : null;
           final expr = _formatEmbeddedCsharpFieldExpr(model, data, field, cellVal, row.id, rowVarsByClassAndId);
           sb.writeln('            $varName.${field.id} = $expr;');
+        }
+        if (classEntity.classType == ClassType.valueType) {
+          // The table and the dictionary still have the copy from before the fields were set.
+          sb.writeln('            t_$ti[$ri] = $varName;');
+          sb.writeln('            objectsByIds[$varName.Id] = $varName;');
         }
       }
     }

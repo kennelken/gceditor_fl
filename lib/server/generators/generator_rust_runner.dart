@@ -485,10 +485,23 @@ impl ${pair.$1} {
     return '${data.prefix}$classId${data.postfix}$suffix';
   }
 
+  /// Whether the structs of a class have an id: rows of a table always do, value types included.
+  bool _hasRowIds(DbModel model, ClassMetaEntity entity) {
+    if (entity.classType == ClassType.referenceType) //
+      return true;
+    if (entity.classType != ClassType.valueType) //
+      return false;
+    // A table anywhere in the hierarchy counts: the traits of a base class ask for the id in its subclasses too.
+    final classIds = {entity.id, ...model.cache.getImplementingClasses(entity).map((e) => e.id), ...model.cache.getParentClasses(entity).map((e) => e.id)};
+    return model.cache.allDataTables.any((t) => classIds.contains(t.classId));
+  }
+
+  bool _isValueWithoutRows(DbModel model, ClassMetaEntity entity) => entity.classType == ClassType.valueType && !_hasRowIds(model, entity);
+
   String? _getTypedIdType(DbModel model, GeneratorRust data, String targetClassId) {
     final targetClass = model.cache.getEntity(targetClassId);
     if (targetClass is! ClassMetaEntity ||
-        targetClass.classType == ClassType.valueType ||
+        _isValueWithoutRows(model, targetClass) ||
         targetClass.classType == ClassType.undefined) {
       return null;
     }
@@ -502,7 +515,7 @@ impl ${pair.$1} {
   String _getTypedIds(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
     for (final classEntity in model.cache.allClasses) {
-      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
+      if (classEntity.classType == ClassType.undefined || _isValueWithoutRows(model, classEntity)) {
         continue;
       }
       final idName = _typedIdStructName(model, data, classEntity.id);
@@ -600,7 +613,7 @@ impl ${pair.$1} {
   String _getTypedIdLookupImpls(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
     for (final classEntity in model.cache.allClasses) {
-      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
+      if (classEntity.classType == ClassType.undefined || _isValueWithoutRows(model, classEntity)) {
         continue;
       }
       final idName = _typedIdStructName(model, data, classEntity.id);
@@ -667,7 +680,7 @@ impl ${pair.$1} {
       reg('${data.prefix}${enumEntity.id}${data.postfix}');
     }
     for (final classEntity in model.cache.allClasses) {
-      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) continue;
+      if (classEntity.classType == ClassType.undefined || _isValueWithoutRows(model, classEntity)) continue;
       final idName = _typedIdStructName(model, data, classEntity.id);
       final hasDirectTable = model.cache.allDataTables.any((t) => t.classId == classEntity.id);
       if (hasDirectTable) {
@@ -705,7 +718,7 @@ impl ${pair.$1} {
         continue;
       }
       final typeName = '${data.prefix}${classEntity.id}${data.postfix}';
-      final isValueType = classEntity.classType == ClassType.valueType;
+      final isValueType = _isValueWithoutRows(model, classEntity);
 
       final sb = StringBuffer();
       _writeDocComment(sb, classEntity.description);
@@ -847,7 +860,7 @@ impl ${pair.$1} {
     final result = <ClassMetaEntity>[];
     final seen = <String>{};
     for (final c in allCandidates) {
-      if (c.classType != ClassType.valueType &&
+      if (!_isValueWithoutRows(model, c) &&
           c.classType != ClassType.undefined &&
           tableClassIds.contains(c.id) &&
           !seen.contains(c.id)) {
@@ -864,7 +877,7 @@ impl ${pair.$1} {
     final result = <ClassMetaEntity>[];
     final seen = <String>{};
     for (final c in model.cache.allClasses) {
-      if (c.classType != ClassType.valueType &&
+      if (!_isValueWithoutRows(model, c) &&
           c.classType != ClassType.undefined &&
           tableClassIds.contains(c.id) &&
           !seen.contains(c.id)) {
@@ -881,7 +894,7 @@ impl ${pair.$1} {
     final generatedRefNames = <String>{};
 
     for (final classEntity in model.cache.allClasses) {
-      if (classEntity.classType == ClassType.undefined || classEntity.classType == ClassType.valueType) {
+      if (classEntity.classType == ClassType.undefined || _isValueWithoutRows(model, classEntity)) {
         continue;
       }
       final implementingTables = _getImplementingTableClasses(model, classEntity);
@@ -1225,8 +1238,9 @@ impl ${pair.$1} {
       sb.writeln('impl $structName {');
       for (final rowId in rowIds) {
         final fieldName = _escapeIdentifier(rowId.toLowerCase());
-        sb.writeln('${_indent}pub fn $fieldName<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> Option<$returnType> {');
-        sb.writeln('${_indent}${_indent}self.$fieldName.as_deref().and_then(|id| root.get::<$targetLookupType>(id))');
+        sb.writeln('${_indent}/// Panics if the loaded data has no such row.');
+        sb.writeln('${_indent}pub fn $fieldName<\'a>(&self, root: &\'a ${data.prefix}Root${data.postfix}) -> $returnType {');
+        sb.writeln('${_indent}${_indent}self.$fieldName.as_deref().and_then(|id| root.get::<$targetLookupType>(id)).expect("the data has no row \'$rowId\'")');
         sb.writeln('${_indent}}');
       }
       sb.writeln('}');
@@ -1295,7 +1309,7 @@ impl ${pair.$1} {
       if (tableEntity.exportList != true) continue;
       final listFieldName = _escapeIdentifier(_getTableListFieldName(tableEntity, usedClassFieldNames));
       final classEntity = model.cache.getEntity(tableEntity.classId) as ClassMetaEntity?;
-      if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
+      if (classEntity == null || !_hasRowIds(model, classEntity)) continue;
 
       for (final rowId in _getExportedTableRowIds(tableEntity)) {
         final rowField = _escapeIdentifier(rowId.toLowerCase());
@@ -1652,7 +1666,7 @@ impl ${pair.$1} {
         final inlineFields = inlineEntity != null ? model.cache.getAllFields(inlineEntity) : <ClassMetaFieldDescription>[];
         final subMapVar = 'sub_map_$inlineDepth';
         final fieldInitsList = <String>[];
-        if (inlineEntity != null && inlineEntity.classType != ClassType.valueType) {
+        if (inlineEntity != null && !_isValueWithoutRows(model, inlineEntity)) {
           fieldInitsList.add('id: $subMapVar.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string()');
           fieldInitsList.add('is_global: $subMapVar.contains_key("id")');
         }
@@ -1768,7 +1782,7 @@ impl ${pair.$1} {
   String _getIndexFields(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();
     for (final classEntity in model.cache.allClasses) {
-      if (classEntity.classType != ClassType.referenceType) continue;
+      if (!_hasRowIds(model, classEntity)) continue;
       sb.writeln('${_indent}${classEntity.id.toLowerCase()}_by_id: std::collections::HashMap<String, (usize, usize)>,');
     }
     return sb.toString();
@@ -1779,7 +1793,7 @@ impl ${pair.$1} {
     final classTableIndices = <String, int>{};
     for (final table in model.cache.allDataTables) {
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
-      if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
+      if (classEntity == null || !_hasRowIds(model, classEntity)) continue;
       final tableIdx = classTableIndices[table.classId] ?? 0;
       classTableIndices[table.classId] = tableIdx + 1;
       final lowerName = classEntity.id.toLowerCase();
@@ -1798,7 +1812,7 @@ impl ${pair.$1} {
       seenClassIds.add(table.classId);
 
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
-      if (classEntity == null || classEntity.classType != ClassType.referenceType) continue;
+      if (classEntity == null || !_hasRowIds(model, classEntity)) continue;
       final className = '${data.prefix}${classEntity.id}${data.postfix}';
       final lowerName = classEntity.id.toLowerCase();
       final tables = model.cache.allDataTables.where((t) => t.classId == table.classId).toList();
@@ -2119,7 +2133,7 @@ ${_indent}}''');
         inheritedFieldIds.addAll(model.cache.getAllFieldsByClassId(iface)?.map((f) => f.id) ?? []);
       }
 
-      if (classEntity.classType == ClassType.referenceType && (classEntity.parent == null || classEntity.parent!.isEmpty)) {
+      if (_hasRowIds(model, classEntity) && (classEntity.parent == null || classEntity.parent!.isEmpty)) {
         sb.writeln('${_indent}fn id(&self) -> &str;');
         sb.writeln('${_indent}fn is_global(&self) -> bool;');
       }
@@ -2150,7 +2164,7 @@ ${_indent}}''');
         ownInheritedFieldIds.addAll(model.cache.getAllFieldsByClassId(iface)?.map((f) => f.id) ?? []);
       }
 
-      if (classEntity.classType == ClassType.referenceType && (classEntity.parent == null || classEntity.parent!.isEmpty)) {
+      if (_hasRowIds(model, classEntity) && (classEntity.parent == null || classEntity.parent!.isEmpty)) {
         sb.writeln('${_indent}fn id(&self) -> &str { &self.id }');
         sb.writeln('${_indent}fn is_global(&self) -> bool { self.is_global }');
       }
@@ -2179,7 +2193,7 @@ ${_indent}}''');
           parentInheritedFieldIds.addAll(model.cache.getAllFieldsByClassId(iface)?.map((f) => f.id) ?? []);
         }
 
-        if (parent.classType == ClassType.referenceType && (parent.parent == null || parent.parent!.isEmpty)) {
+        if (_hasRowIds(model, parent) && (parent.parent == null || parent.parent!.isEmpty)) {
           sb.writeln('${_indent}fn id(&self) -> &str { &self.id }');
           sb.writeln('${_indent}fn is_global(&self) -> bool { self.is_global }');
         }
@@ -2878,6 +2892,10 @@ fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut Parser
       final items = <String>[];
       for (final inlineRow in listRows) {
         final fieldsInit = <String>[];
+        final inlineEntity = model.cache.getEntity(field.valueTypeInfo!.classId!) as ClassMetaEntity?;
+        if (inlineEntity != null && _hasRowIds(model, inlineEntity)) {
+          fieldsInit.addAll(['id: String::new()', 'is_global: false']);
+        }
         for (var k = 0; k < columns.length; k++) {
           final col = columns[k];
           final rawVal = (inlineRow.values != null && k < inlineRow.values!.length) ? inlineRow.values![k] : null;

@@ -591,8 +591,8 @@ void main() {
       expect(code.contains('pub mage: Option<String>,'), isTrue);
       expect(code.contains('pub archer: Option<String>,'), isTrue);
       // Reference accessors on class list structs
-      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelHero>"), isTrue);
-      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<ModelUnitRef<'a>>"), isTrue);
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> &'a ModelHero"), isTrue);
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> ModelUnitRef<'a>"), isTrue);
 
       // Table exportList struct (only heroes_a has exportList = true)
       expect(code.contains('pub struct Modelheroes_aTableItemsList {'), isTrue);
