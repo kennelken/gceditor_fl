@@ -7,11 +7,12 @@ import 'package:gceditor/model/db/class_field_description_data_info.dart';
 import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_entity_enum.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
+import 'package:gceditor/model/db/data_table_cell_dictionary_item.dart';
+import 'package:gceditor/model/db/data_table_cell_list_inline_item.dart';
 import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_csharp.dart';
-import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/state/custom_data_classes.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
 import 'package:gceditor/utils/utils.dart';
@@ -1929,6 +1930,10 @@ using Rectangle = System.Drawing.RectangleF;
                 objectsByIds[objectId] = AssignValues(objectsByIds[objectId], objectsByIds, valuesByIds[objectId], emptyCollectionFactory, context);
 
             context.Location = null;
+            // The tables were filled before the values were assigned, and a struct there is a copy.
+            foreach (var tableItems in tables.Values)
+                for (var i = 0; i < tableItems.Count; i++)
+                    tableItems[i] = objectsByIds[tableItems[i].Id];
 
             try
             {
@@ -2164,6 +2169,8 @@ using Rectangle = System.Drawing.RectangleF;
         private static bool ParseBool(object value, ParserContext context)
         {
 #if !UNITY_5_3_OR_NEWER
+            if (value is string keyText && bool.TryParse(keyText, out var keyValue))
+                return keyValue;
             if (value is JsonElement je && (je.ValueKind == JsonValueKind.True || je.ValueKind == JsonValueKind.False))
                 return je.GetBoolean();
 #else
@@ -2180,6 +2187,8 @@ using Rectangle = System.Drawing.RectangleF;
         {
             try
             {
+                if (value is string key)
+                    return int.Parse(key, CultureInfo.InvariantCulture);
 #if UNITY_5_3_OR_NEWER
                 if ((value is double || value is float) && Convert.ToDouble(value) % 1 != 0)
                     context?.LogError(\$"[ParseInt] Failed to parse a whole number from '{value}'");
@@ -2199,6 +2208,8 @@ using Rectangle = System.Drawing.RectangleF;
         {
             try
             {
+                if (value is string key)
+                    return long.Parse(key, CultureInfo.InvariantCulture);
 #if UNITY_5_3_OR_NEWER
                 if ((value is double || value is float) && Convert.ToDouble(value) % 1 != 0)
                     context?.LogError(\$"[ParseLong] Failed to parse a whole number from '{value}'");
@@ -2218,6 +2229,8 @@ using Rectangle = System.Drawing.RectangleF;
         {
             try
             {
+                if (value is string key)
+                    return float.Parse(key, CultureInfo.InvariantCulture);
 #if UNITY_5_3_OR_NEWER
                 return Convert.ToSingle(value, CultureInfo.InvariantCulture);
 #else
@@ -2235,6 +2248,8 @@ using Rectangle = System.Drawing.RectangleF;
         {
             try
             {
+                if (value is string key)
+                    return double.Parse(key, CultureInfo.InvariantCulture);
 #if UNITY_5_3_OR_NEWER
                 return Convert.ToDouble(value, CultureInfo.InvariantCulture);
 #else
@@ -2826,6 +2841,53 @@ using Rectangle = System.Drawing.RectangleF;
     return _formatEmbeddedCsharpSimpleValue(model, data, field.typeInfo, cellValue?.simpleValue, rowVarsByClassAndId);
   }
 
+  /// Tables and rows in the order to fill them. A struct is copied wherever it is put, so rows of value types come
+  /// first, each after the ones that it holds.
+  List<(int, int)> _getEmbeddedFillOrder(DbModel model) {
+    final tables = model.cache.allDataTables.toList();
+    bool isValue(int ti) => (model.cache.getEntity(tables[ti].classId) as ClassMetaEntity?)?.classType == ClassType.valueType;
+
+    final valueRows = <String, (int, int)>{
+      for (var ti = 0; ti < tables.length; ti++)
+        if (isValue(ti))
+          for (var ri = 0; ri < tables[ti].rows.length; ri++) tables[ti].rows[ri].id: (ti, ri),
+    };
+
+    Iterable<String> texts(dynamic value) sync* {
+      if (value is String) yield value;
+      if (value is Iterable) {
+        for (final item in value) yield* texts(item);
+      }
+      if (value is DataTableCellDictionaryItem) {
+        yield* texts(value.key);
+        yield* texts(value.value);
+      }
+      if (value is DataTableCellListInlineItem) yield* texts(value.values);
+    }
+
+    final result = <(int, int)>[];
+    final visited = <(int, int)>{};
+    void add((int, int) position) {
+      if (!visited.add(position)) return;
+      for (final cell in tables[position.$1].rows[position.$2].values) {
+        for (final text in texts(cell.listCellValues ?? cell.simpleValue)) {
+          final held = valueRows[text];
+          if (held != null) add(held);
+        }
+      }
+      result.add(position);
+    }
+
+    valueRows.values.forEach(add);
+    for (var ti = 0; ti < tables.length; ti++) {
+      if (isValue(ti)) continue;
+      for (var ri = 0; ri < tables[ti].rows.length; ri++) {
+        result.add((ti, ri));
+      }
+    }
+    return result;
+  }
+
   String _getEmbeddedCsharpCreateSection(DbModel model, GeneratorCsharp data, GeneratorAdditionalInformation additionalInfo) {
     final rowVarsByClassAndId = <String, Map<String, String>>{};
     final allTables = model.cache.allDataTables.toList();
@@ -2861,22 +2923,14 @@ using Rectangle = System.Drawing.RectangleF;
     }
     sb.writeln();
 
-    // Pass 2: Populate all fields. Value types come first: a struct is copied wherever it is put,
-    // so it has to be complete before other rows take it.
-    bool isValueTable(TableMetaEntity t) => (model.cache.getEntity(t.classId) as ClassMetaEntity?)?.classType == ClassType.valueType;
-    for (final ti in [
-      for (var i = 0; i < allTables.length; i++)
-        if (isValueTable(allTables[i])) i,
-      for (var i = 0; i < allTables.length; i++)
-        if (!isValueTable(allTables[i])) i,
-    ]) {
+    // Pass 2: Populate all fields.
+    for (final (ti, ri) in _getEmbeddedFillOrder(model)) {
       final table = allTables[ti];
       final classEntity = model.cache.getEntity(table.classId) as ClassMetaEntity?;
       if (classEntity == null) continue;
       final allFields = model.cache.getAllFields(classEntity);
-      for (var ri = 0; ri < table.rows.length; ri++) {
-        final row = table.rows[ri];
-        final varName = 'r_${ti}_$ri';
+      final row = table.rows[ri];
+      final varName = 'r_${ti}_$ri';
         for (var fi = 0; fi < allFields.length; fi++) {
           final field = allFields[fi];
           final cellVal = fi < row.values.length ? row.values[fi] : null;
@@ -2888,7 +2942,6 @@ using Rectangle = System.Drawing.RectangleF;
           sb.writeln('            t_$ti[$ri] = $varName;');
           sb.writeln('            objectsByIds[$varName.Id] = $varName;');
         }
-      }
     }
     sb.writeln();
 

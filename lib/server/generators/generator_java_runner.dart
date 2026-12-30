@@ -90,6 +90,8 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
               ? '/** Usage:\n *  var modelRoot = ${data.prefix}Root${data.postfix}.Create();\n */'
               : '/** Dependencies:\n *  https://github.com/FasterXML/jackson (fasterxml.jackson.core.databind) is required for this parser to work\n *\n *  Usage:\n *  var modelRoot = new ${data.prefix}Root${data.postfix}();\n *  ${data.prefix}Root${data.postfix}.GceditorJsonParser.Parse(str, modelRoot, errorData -> HandleError(errorData));\n */',
           _paramJsonImports: data.embedData ? '' : 'import com.fasterxml.jackson.databind.ObjectMapper;\n',
+          // Embedded data brings them along, see the create section.
+          _paramGetPathByEnumOverloads: data.embedData ? '' : _getPathByEnumOverloads(model, data),
           _paramParserContextSection: data.embedData
               ? ''
               : '''    public static class ParserContext
@@ -134,7 +136,6 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
                     _paramTableNames: model.cache.allDataTables.map((t) => '"${t.id}"').join(', '),
                     _paramMaxStructDepth: _getMaxStructDepth(model, 3),
                     _paramTableClassMap: _getTableClassMap(model, data),
-                    _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
                   },
                 ),
           _paramListItemsListsAssignment: _getListItemsListAssignment(model, data),
@@ -1121,7 +1122,7 @@ public class {${_paramPrefix}}Root{${_paramPostfix}}
         }
     }
 
-{${_paramParserContextSection}}
+{${_paramGetPathByEnumOverloads}}{${_paramParserContextSection}}
 
     public static class ItemsLists
     {{${_paramListItemsListsDeclarations}}
@@ -2004,7 +2005,7 @@ class RectangleInt {
             return ParseLong(value, context);
         }
 
-{${_paramGetPathByEnumOverloads}}    }
+    }
 ''';
 
   String _escapeJavaString(String s) {
@@ -2160,10 +2161,10 @@ class RectangleInt {
         return v == null ? 'null' : 'new Vector4Int(${v.x}, ${v.y}, ${v.z}, ${v.w})';
       case ClassFieldType.rectangle:
         final r = rawValue is String ? DbModelUtils.parseRectangle(rawValue) : (rawValue is Rectangle ? rawValue : null);
-        return r == null ? 'null' : 'new Rectangle(${_formatJavaFloat(r.x)}f, ${_formatJavaFloat(r.y)}f, ${_formatJavaFloat(r.width)}f, ${_formatJavaFloat(r.height)}f)';
+        return r == null ? 'null' : 'new Rectangle(new Vector2(${_formatJavaFloat(r.x)}f, ${_formatJavaFloat(r.y)}f), new Vector2(${_formatJavaFloat(r.width)}f, ${_formatJavaFloat(r.height)}f))';
       case ClassFieldType.rectangleInt:
         final r = rawValue is String ? DbModelUtils.parseRectangleInt(rawValue) : (rawValue is RectangleInt ? rawValue : null);
-        return r == null ? 'null' : 'new RectangleInt(${r.x}, ${r.y}, ${r.width}, ${r.height})';
+        return r == null ? 'null' : 'new RectangleInt(new Vector2Int(${r.x}, ${r.y}), new Vector2Int(${r.width}, ${r.height}))';
       case ClassFieldType.reference:
         final entity = model.cache.getEntity(typeInfo.classId!);
         if (entity is ClassMetaEntityEnum) {

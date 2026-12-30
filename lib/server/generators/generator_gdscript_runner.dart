@@ -1460,7 +1460,8 @@ static func _parse_dictionary(val: Variant, parse_key: Callable, parse_val: Call
 
   String _getEmbeddedGdscriptCreateSection(DbModel model, GeneratorGdscript data, GeneratorAdditionalInformation additionalInfo) {
     final rowVarsByClassAndId = <String, Map<String, String>>{};
-    final allTables = model.cache.allDataTables.toList();
+    // In the order of the JSON file, which sorts the tables, so that collections of rows come out the same.
+    final allTables = model.cache.allDataTables.toList()..sort((a, b) => a.id.compareTo(b.id));
     final sb = StringBuffer();
 
     sb.writeln('#region Embedded Data');
