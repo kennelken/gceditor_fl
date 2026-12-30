@@ -81,6 +81,7 @@ Do not modify a project while it is open there. Ask the user to close it first a
   'generators': '''
 # Generators
 Configured by update_settings (`generators` replaces the whole list) and executed by run_generators. Files are written to `output_path` (relative to the project file, "output" by default).
+The generated JSON loaders report every problem of the data, missing fields included, and then fail: Rust returns Err, C# and Java throw GceditorParseException, GDScript returns null.
 | type | default file | options |
 |---|---|---|
 | json | ModelRoot.json | indentation |

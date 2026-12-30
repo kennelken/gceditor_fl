@@ -91,6 +91,17 @@ mixin FilesComparer {
     return hashOld != hashNew;
   }
 
+  /// For generated code, which starts with three lines of header: the title, the date and the user.
+  /// A new date or user alone is not a change.
+  bool codeChanged(String newResult, String? oldResult) {
+    if (oldResult == null || oldResult.isEmpty) //
+      return true;
+
+    String withoutHeader(String input) => input.replaceAll(Config.newLinePattern, Config.newLineSymbol).split(Config.newLineSymbol).skip(3).join(Config.newLineSymbol);
+
+    return withoutHeader(newResult) != withoutHeader(oldResult);
+  }
+
   String _getHash(String input, int startingFrom) {
     return md5.convert(utf8.encode(input.substring(startingFrom).replaceAll(Config.newLinePattern, Config.newLineSymbol))).toString();
   }

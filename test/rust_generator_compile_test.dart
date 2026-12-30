@@ -281,6 +281,27 @@ void main() {
     }
   });
 
+  test('Generated code is not rewritten when only the date or the user changes', () async {
+    final outputFolder = Directory.systemTemp.createTempSync('gceditor_header_change_test');
+    try {
+      final model = _sampleModel();
+      Future<String> generate(String date, String user) async {
+        final info = GeneratorAdditionalInformation(date: date, user: user);
+        final result = await GeneratorRustRunner().execute(outputFolder.path, model, _rustSettings('model_root'), info);
+        expect(result.success, isTrue, reason: result.error);
+        return File('${outputFolder.path}/model_root.rs').readAsStringSync();
+      }
+
+      final first = await generate('2000-01-01', 'First');
+      expect(await generate('2001-02-03', 'Second'), first);
+
+      model.classes.firstWhere((c) => c.id == 'Element').description = 'Changed';
+      expect(await generate('2001-02-03', 'Second'), contains('Changed'));
+    } finally {
+      outputFolder.deleteSync(recursive: true);
+    }
+  });
+
   test('GDScript generator accepts the same model', () async {
     final outputFolder = Directory.systemTemp.createTempSync('gceditor_gdscript_model_test');
     try {

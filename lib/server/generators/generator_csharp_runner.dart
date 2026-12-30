@@ -58,6 +58,7 @@ class GeneratorCsharpRunner extends BaseGeneratorRunner<GeneratorCsharp> with Ou
   static const _paramAssignValueListProperties = 'assignValueListProperties';
   static const _paramParseFunction = 'parseFunction';
   static const _paramAssignValueCases = 'assignValueCases';
+  static const _paramTableNames = 'tableNames';
   static const _paramMaxStructDepth = 'maxStructDepth';
 
   static const _paramItemsListPropertiesList = 'itemsListPropertiesBody';
@@ -111,6 +112,7 @@ using System.Text.Json.Serialization;
                     _paramPostfix: data.postfix,
                     _paramListInstantiate: _getListInstantiate(model, data),
                     _paramAssignValueCases: _getAssignValuesCases(model, data),
+                    _paramTableNames: model.cache.allDataTables.map((t) => '"${t.id}"').join(', '),
                     _paramMaxStructDepth: _getMaxStructDepth(model, 3),
                     _paramTableClassMap: _getTableClassMap(model, data),
                     _paramExtensionsClass: _getExtensionsClass(model, data),
@@ -132,7 +134,7 @@ using System.Text.Json.Serialization;
         fileExtension: data.fileExtension,
       );
 
-      if (!resultChanged(result, previousResult, '#pragma warning disable')) //
+      if (!codeChanged(result, previousResult)) //
         return GeneratorResult.success();
 
       final saveError = await saveToFile(
@@ -786,16 +788,16 @@ ${_makeSummary('</summary>', indentDepth)}''';
         return _getAssignSimpleValueFunction(model, data, field.typeInfo, value);
 
       case ClassFieldType.list:
-        return 'ParseList(${value}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseList(${value}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
 
       case ClassFieldType.listInline:
-        return 'ParseListInline(${value}, vs => ({${_paramPrefix}}${field.valueTypeInfo!.classId}{${_paramPostfix}})AssignValues(GetNewInstance("${field.valueTypeInfo!.classId}", null, instance.Id, context), objectsByIds, vs, emptyCollectionFactory, context), emptyCollectionFactory)';
+        return 'ParseListInline(${value}, vs => ({${_paramPrefix}}${field.valueTypeInfo!.classId}{${_paramPostfix}})AssignValues(GetNewInstance("${field.valueTypeInfo!.classId}", null, instance.Id, context), objectsByIds, vs, emptyCollectionFactory, context), emptyCollectionFactory, context)';
 
       case ClassFieldType.set:
-        return 'ParseHashSet(${value}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseHashSet(${value}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
 
       case ClassFieldType.dictionary:
-        return 'ParseDictionary(${value}, k => ${_getAssignSimpleValueFunction(model, data, field.keyTypeInfo!, 'k')}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseDictionary(${value}, k => ${_getAssignSimpleValueFunction(model, data, field.keyTypeInfo!, 'k')}, v => ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
     }
   }
 
@@ -824,7 +826,7 @@ ${_makeSummary('</summary>', indentDepth)}''';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
-        return 'ParseString(${value})';
+        return 'ParseString(${value}, context)';
 
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(type.classId!);
@@ -1754,7 +1756,8 @@ using Rectangle = System.Drawing.RectangleF;
 
   final String _assignValueRowTemplate = '''
 
-                        {${_paramClassName}}.{${_paramPropertyName}} = {${_paramParseFunction}};''';
+                        if (HasField(valuesById, "{${_paramPropertyName}}", instance, context))
+                            {${_paramClassName}}.{${_paramPropertyName}} = {${_paramParseFunction}};''';
 
   final String _listItemsListAssignmentRowTemplate = '''
 
@@ -1788,6 +1791,12 @@ using Rectangle = System.Drawing.RectangleF;
     {
         public Action<ErrorData> OnError { get; set; }
 
+        /// <summary>Every problem found so far. Loading fails if there is any.</summary>
+        public List<string> Errors { get; } = new List<string>();
+
+        /// <summary>What is being read, to tell where a problem is.</summary>
+        public string Location { get; set; }
+
         public ParserContext(Action<ErrorData> onError = null)
         {
             OnError = onError ?? {${_paramPrefix}}Root{${_paramPostfix}}.DefaultOnError;
@@ -1795,7 +1804,21 @@ using Rectangle = System.Drawing.RectangleF;
 
         public void LogError(string message, IIdentifiable entity = null, Exception exception = null)
         {
+            if (!string.IsNullOrEmpty(Location))
+                message = \$"{Location}: {message}";
+            Errors.Add(message);
             OnError?.Invoke(new ErrorData(entity, exception, message));
+        }
+    }
+
+    /// <summary>Thrown by Parse when the data has problems. Nothing is loaded then.</summary>
+    public class GceditorParseException : Exception
+    {
+        public IReadOnlyList<string> Errors { get; }
+
+        public GceditorParseException(IReadOnlyList<string> errors) : base("Failed to parse the data:\\n" + string.Join("\\n", errors))
+        {
+            Errors = errors;
         }
     }
 
@@ -1819,10 +1842,20 @@ using Rectangle = System.Drawing.RectangleF;
             if (onError != null && context.OnError == null)
                 context.OnError = onError;
 
+            var errorsBefore = context.Errors.Count;
+            context.Location = null;
+            _inlineItemsCounter.Clear();
+
+            void ThrowIfFailed()
+            {
+                if (context.Errors.Count > errorsBefore)
+                    throw new GceditorParseException(context.Errors.GetRange(errorsBefore, context.Errors.Count - errorsBefore));
+            }
+
             if (string.IsNullOrEmpty(jsonText))
             {
                 context.LogError("jsonText is null or empty");
-                return root;
+                ThrowIfFailed();
             }
 
             EmptyCollectionFactory emptyCollectionFactory = new EmptyCollectionFactory();
@@ -1843,13 +1876,20 @@ using Rectangle = System.Drawing.RectangleF;
             catch (Exception ex)
             {
                 context.LogError(\$"Failed to deserialize json: {ex.Message}", null, ex);
-                return root;
+                jsonRoot = null;
+                ThrowIfFailed();
             }
 
             if (jsonRoot == null || jsonRoot.tables == null)
             {
                 context.LogError("Deserialized json root or tables is null");
-                return root;
+                ThrowIfFailed();
+            }
+
+            foreach (var tableName in new string[] {{${_paramTableNames}} })
+            {
+                if (!jsonRoot.tables.TryGetValue(tableName, out var rows) || rows == null)
+                    context.LogError(\$"The table '{tableName}' is missing");
             }
 
             foreach (var tableEntry in jsonRoot.tables)
@@ -1866,6 +1906,11 @@ using Rectangle = System.Drawing.RectangleF;
                 for (var i = 0; i < listItems.Count; i++)
                 {
                     var item = listItems[i];
+                    if (item == null)
+                    {
+                        context.LogError(\$"Row {i} of the table '{tableEntry.Key}' is not an object");
+                        continue;
+                    }
 
                     var instance = GetNewInstance(className, item, null, context);
                     if (instance == null)
@@ -1899,6 +1944,9 @@ using Rectangle = System.Drawing.RectangleF;
             foreach (var objectId in allClasses)
                 objectsByIds[objectId] = AssignValues(objectsByIds[objectId], objectsByIds, valuesByIds[objectId], emptyCollectionFactory, context);
 
+            context.Location = null;
+            ThrowIfFailed();
+
             try
             {
                 root ??= new {${_paramPrefix}}Root{${_paramPostfix}}();
@@ -1919,6 +1967,7 @@ using Rectangle = System.Drawing.RectangleF;
             }
 
             _inlineItemsCounter.Clear();
+            ThrowIfFailed();
 
             return root;
         }
@@ -1996,16 +2045,29 @@ using Rectangle = System.Drawing.RectangleF;
         }
 
 #region Parse
+        private static bool HasField(Dictionary<string, object> valuesById, string field, IIdentifiable instance, ParserContext context)
+        {
+            context.Location = \$"{instance.Id}.{field}";
+            if (valuesById.TryGetValue(field, out var value) && value != null)
+                return true;
+
+            context.LogError("The field is missing");
+            return false;
+        }
+
         private static Dictionary<TKey, TValue> ParseDictionary<TKey, TValue>(
             object values,
             Func<object, TKey> getKey,
             Func<object, TValue> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            ParserContext context
         )
         {
 #if UNITY_5_3_OR_NEWER
             var dictionary = values as JObject;
-            if (values == null || (values as string) == "" || dictionary == null)
+            if (dictionary == null)
+                context.LogError(\$"Expected an object, found '{values}'");
+            if (dictionary == null)
                 return emptyCollectionFactory.Dictionary<TKey, TValue>();
 
             var result = new Dictionary<TKey, TValue>();
@@ -2014,6 +2076,8 @@ using Rectangle = System.Drawing.RectangleF;
                 result[getKey(property.Name)] = getValue(property.Value);
             }
 #else
+            if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Object)
+                context.LogError(\$"Expected an object, found '{values}'");
             if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Object)
                 return emptyCollectionFactory.Dictionary<TKey, TValue>();
 
@@ -2029,27 +2093,42 @@ using Rectangle = System.Drawing.RectangleF;
         private static List<T> ParseListInline<T>(
             object values,
             Func<Dictionary<string, object>, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            ParserContext context
         )
         {
 #if UNITY_5_3_OR_NEWER
             var array = values as JArray;
-            if (values == null || (values as string) == "" || array.Count <= 0)
+            if (array == null)
+                context.LogError(\$"Expected a list, found '{values}'");
+            if (array == null || array.Count <= 0)
                 return emptyCollectionFactory.List<T>();
 
             var result = new List<T>();
             foreach (JToken jsonValue in array)
             {
+                if (jsonValue.Type != JTokenType.Object)
+                {
+                    context.LogError(\$"Expected an object, found '{jsonValue}'");
+                    continue;
+                }
                 var value = jsonValue.ToObject<Dictionary<string, object>>();
                 result.Add(getValue(value));
             }
 #else
-            if (values == null || ((JsonElement)values).GetArrayLength() <= 0)
+            if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Array)
+                context.LogError(\$"Expected a list, found '{values}'");
+            if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Array || ((JsonElement)values).GetArrayLength() <= 0)
                 return emptyCollectionFactory.List<T>();
 
             var result = new List<T>();
             foreach (var element in ((JsonElement)values).EnumerateArray())
             {
+                if (element.ValueKind != JsonValueKind.Object)
+                {
+                    context.LogError(\$"Expected an object, found '{element}'");
+                    continue;
+                }
                 var inlineValues = new Dictionary<string, object>();
                 foreach (var prop in element.EnumerateObject())
                     inlineValues[prop.Name] = prop.Value as object;
@@ -2062,12 +2141,15 @@ using Rectangle = System.Drawing.RectangleF;
         private static List<T> ParseList<T>(
             object values,
             Func<object, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            ParserContext context
         )
         {
 #if UNITY_5_3_OR_NEWER
             var array = values as JArray;
-            if (values == null || (values as string) == "" || array.Count <= 0)
+            if (array == null)
+                context.LogError(\$"Expected a list, found '{values}'");
+            if (array == null || array.Count <= 0)
                 return emptyCollectionFactory.List<T>();
 
             var result = new List<T>(array.Count);
@@ -2075,7 +2157,9 @@ using Rectangle = System.Drawing.RectangleF;
                 result.Add(getValue(value.Value<string>()));
 
 #else
-            if (values == null || ((JsonElement)values).GetArrayLength() <= 0)
+            if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Array)
+                context.LogError(\$"Expected a list, found '{values}'");
+            if (values == null || ((JsonElement)values).ValueKind != JsonValueKind.Array || ((JsonElement)values).GetArrayLength() <= 0)
                 return emptyCollectionFactory.List<T>();
 
             var result = new List<T>();
@@ -2088,23 +2172,26 @@ using Rectangle = System.Drawing.RectangleF;
         private static HashSet<T> ParseHashSet<T>(
             object values,
             Func<object, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            ParserContext context
         )
         {
-#if UNITY_5_3_OR_NEWER
-            var array = values as JArray;
-            if (values == null || (values as string) == "" || array.Count <= 0)
-                return emptyCollectionFactory.HashSet<T>();
-#else
-            if (values == null || ((JsonElement)values).GetArrayLength() <= 0)
-                return emptyCollectionFactory.HashSet<T>();
-#endif
-            return new HashSet<T>(ParseList<T>(values, getValue, emptyCollectionFactory));
+            return new HashSet<T>(ParseList<T>(values, getValue, emptyCollectionFactory, context));
         }
 
         private static bool ParseBool(object value, ParserContext context)
         {
-            return ParseInt(value, context) == 1;
+#if !UNITY_5_3_OR_NEWER
+            if (value is JsonElement je && (je.ValueKind == JsonValueKind.True || je.ValueKind == JsonValueKind.False))
+                return je.GetBoolean();
+#else
+            if (value is bool boolValue)
+                return boolValue;
+#endif
+            var number = ParseInt(value, context);
+            if (number != 0 && number != 1)
+                context?.LogError(\$"[ParseBool] Failed to parse bool from '{value}'");
+            return number == 1;
         }
 
         private static int ParseInt(object value, ParserContext context)
@@ -2112,6 +2199,8 @@ using Rectangle = System.Drawing.RectangleF;
             try
             {
 #if UNITY_5_3_OR_NEWER
+                if ((value is double || value is float) && Convert.ToDouble(value) % 1 != 0)
+                    context?.LogError(\$"[ParseInt] Failed to parse a whole number from '{value}'");
                 return Convert.ToInt32(value, CultureInfo.InvariantCulture);
 #else
                 return ((JsonElement)value).GetInt32();
@@ -2129,6 +2218,8 @@ using Rectangle = System.Drawing.RectangleF;
             try
             {
 #if UNITY_5_3_OR_NEWER
+                if ((value is double || value is float) && Convert.ToDouble(value) % 1 != 0)
+                    context?.LogError(\$"[ParseLong] Failed to parse a whole number from '{value}'");
                 return Convert.ToInt64(value, CultureInfo.InvariantCulture);
 #else
                 return ((JsonElement)value).GetInt64();
@@ -2175,18 +2266,26 @@ using Rectangle = System.Drawing.RectangleF;
             }
         }
 
-        private static string ParseString(object value)
+        private static string ParseString(object value, ParserContext context)
         {
+            if (value is string text)
+                return text;
 #if UNITY_5_3_OR_NEWER
-            return Convert.ToString(value, CultureInfo.InvariantCulture);
+            if (value is JValue token && (token.Type == JTokenType.String || token.Type == JTokenType.Date))
+                return Convert.ToString(token.Value, CultureInfo.InvariantCulture);
+            if (value is DateTime)
+                return Convert.ToString(value, CultureInfo.InvariantCulture);
 #else
-            return value as string ?? ((JsonElement)value).GetString();
+            if (value is JsonElement element && element.ValueKind == JsonValueKind.String)
+                return element.GetString();
 #endif
+            context?.LogError(\$"Expected a string, found '{value}'");
+            return "";
         }
 
         private static T ParseReference<T>(object value, Dictionary<string, IIdentifiable> objectsByIds, ParserContext context) where T : IIdentifiable
         {
-            var id = ParseString(value);
+            var id = ParseString(value, context);
             if (string.IsNullOrEmpty(id))
                 return default;
 
@@ -2199,12 +2298,14 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static T ParseEnum<T>(object value, ParserContext context)
         {
-            var id = ParseString(value);
-            if (string.IsNullOrEmpty(id))
+            var id = ParseString(value, context);
+            if (string.IsNullOrEmpty(id) && Enum.GetNames(typeof(T)).Length == 0)
                 return default;
 
             try
             {
+                if (Array.IndexOf(Enum.GetNames(typeof(T)), id) < 0)
+                    throw new ArgumentException("There is no such value");
                 return (T)Enum.Parse(typeof(T), id);
             }
             catch (Exception ex)
@@ -2221,9 +2322,7 @@ using Rectangle = System.Drawing.RectangleF;
             if (value is JsonElement je && je.ValueKind == JsonValueKind.Number)
                 return DateTimeOffset.FromUnixTimeMilliseconds(je.GetInt64()).UtcDateTime;
 #endif
-            var date = ParseString(value);
-            if (string.IsNullOrEmpty(date))
-                return default;
+            var date = ParseString(value, context);
 
             if (long.TryParse(date, out var ms))
                 return DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime;
@@ -2239,9 +2338,7 @@ using Rectangle = System.Drawing.RectangleF;
             if (value is JsonElement je && je.ValueKind == JsonValueKind.Number)
                 return TimeSpan.FromMilliseconds(je.GetInt64());
 #endif
-            var duration = ParseString(value);
-            if (string.IsNullOrEmpty(duration))
-                return default;
+            var duration = ParseString(value, context);
 
             if (long.TryParse(duration, out var ms))
                 return TimeSpan.FromMilliseconds(ms);
@@ -2250,7 +2347,7 @@ using Rectangle = System.Drawing.RectangleF;
             return default;
         }
 
-        private static string[] GetVectorParts(object value)
+        private static string[] GetVectorParts(object value, ParserContext context)
         {
             if (value == null)
                 return Array.Empty<string>();
@@ -2273,16 +2370,14 @@ using Rectangle = System.Drawing.RectangleF;
                     result[i] = Convert.ToString(list[i], CultureInfo.InvariantCulture) ?? "";
                 return result;
             }
-            var s = ParseString(value);
+            var s = ParseString(value, context);
             return string.IsNullOrEmpty(s) ? Array.Empty<string>() : s.Split(';');
         }
 
         private static Vector2 ParseVector2(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 2)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 2)
             {
                 context?.LogError(\$"[ParseVector2] Failed to parse Vector2 from '{value}': expected 2 components");
                 return default;
@@ -2304,10 +2399,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Vector2Int ParseVector2Int(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 2)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 2)
             {
                 context?.LogError(\$"[ParseVector2Int] Failed to parse Vector2Int from '{value}': expected 2 components");
                 return default;
@@ -2329,10 +2422,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Vector3 ParseVector3(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 3)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 3)
             {
                 context?.LogError(\$"[ParseVector3] Failed to parse Vector3 from '{value}': expected 3 components");
                 return default;
@@ -2355,10 +2446,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Vector3Int ParseVector3Int(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 3)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 3)
             {
                 context?.LogError(\$"[ParseVector3Int] Failed to parse Vector3Int from '{value}': expected 3 components");
                 return default;
@@ -2381,10 +2470,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Vector4 ParseVector4(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 4)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 4)
             {
                 context?.LogError(\$"[ParseVector4] Failed to parse Vector4 from '{value}': expected 4 components");
                 return default;
@@ -2408,10 +2495,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Vector4Int ParseVector4Int(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 4)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 4)
             {
                 context?.LogError(\$"[ParseVector4Int] Failed to parse Vector4Int from '{value}': expected 4 components");
                 return default;
@@ -2435,10 +2520,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static Rectangle ParseRectangle(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 4)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 4)
             {
                 context?.LogError(\$"[ParseRectangle] Failed to parse Rectangle from '{value}': expected 4 components");
                 return default;
@@ -2462,10 +2545,8 @@ using Rectangle = System.Drawing.RectangleF;
 
         private static RectangleInt ParseRectangleInt(object value, ParserContext context)
         {
-            var parts = GetVectorParts(value);
-            if (parts.Length == 0)
-                return default;
-            if (parts.Length < 4)
+            var parts = GetVectorParts(value, context);
+            if (parts.Length != 4)
             {
                 context?.LogError(\$"[ParseRectangleInt] Failed to parse RectangleInt from '{value}': expected 4 components");
                 return default;

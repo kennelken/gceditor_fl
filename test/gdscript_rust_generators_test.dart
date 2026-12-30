@@ -831,7 +831,7 @@ void main() {
       expect(foryCode.contains('pub required_research: Option<ModelInventoryItemId>,'), isTrue);
       expect(foryCode.contains('fn parse_f32_parts<const N: usize>'), isTrue);
       expect(foryCode.contains('#[serde(rename'), isFalse);
-      expect(foryCode.contains('row_map.get("BasePrice1947")'), isTrue);
+      expect(foryCode.contains('field(row_map, "BasePrice1947", context)'), isTrue);
       expect(foryCode.contains("pub fn required_research<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelInventoryItem>"), isTrue);
 
       // 2. useSerde=true emits #[serde(rename = "...")]
