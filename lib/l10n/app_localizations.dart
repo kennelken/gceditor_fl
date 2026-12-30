@@ -433,12 +433,6 @@ abstract class AppLocalizations {
   ///
   ///
   /// In en, this message translates to:
-  /// **'Unsupported reference type'**
-  String get problemUnsupportedReferenceType;
-
-  ///
-  ///
-  /// In en, this message translates to:
   /// **'Value type holds itself'**
   String get problemUnsupportedRecursiveValueType;
 

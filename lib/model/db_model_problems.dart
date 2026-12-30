@@ -59,7 +59,6 @@ enum ProblemType {
   unsupportedInheritance,
   unsupportedInterface,
   unsupportedValueType,
-  unsupportedReferenceType,
   unsupportedDictionaryKeyType,
   unsupportedRecursiveValueType,
 }
@@ -685,18 +684,6 @@ void _computeAndAppendGeneratorProblems(DbModel model, List<DbModelProblem> resu
           details: 'GDScript',
           classId: classEntity.id,
           value: 'Value type will be replaced with reference type (RefCounted) in GDScript',
-        ),
-      );
-    }
-
-    if (hasRust && classEntity.classType == ClassType.referenceType) {
-      result.add(
-        DbModelProblem(
-          severity: ProblemSeverity.warning,
-          type: ProblemType.unsupportedReferenceType,
-          details: 'Rust',
-          classId: classEntity.id,
-          value: 'Reference type will be replaced with value type (struct) in Rust',
         ),
       );
     }

@@ -338,7 +338,6 @@ void main() {
     expect(problems.any((p) => p.type == ProblemType.unsupportedInheritance), isFalse);
     expect(problems.any((p) => p.type == ProblemType.unsupportedInterface), isFalse);
     expect(problems.any((p) => p.type == ProblemType.unsupportedValueType), isFalse);
-    expect(problems.any((p) => p.type == ProblemType.unsupportedReferenceType), isFalse);
 
     // When Godot generator is added:
     dbModel.settings.generators = [
@@ -377,13 +376,8 @@ void main() {
     // Interfaces are supported via traits in Rust, so no error
     expect(problems.any((p) => p.type == ProblemType.unsupportedInterface), isFalse);
 
-    // Reference types should be a WARNING (will be replaced with struct)
-    final rustRefTypeWarnings = problems.where((p) => p.type == ProblemType.unsupportedReferenceType);
-    expect(rustRefTypeWarnings.isNotEmpty, isTrue);
-    expect(rustRefTypeWarnings.every((p) => p.severity == ProblemSeverity.warning), isTrue);
-    expect(rustRefTypeWarnings.every((p) => p.details == 'Rust'), isTrue);
-    expect(rustRefTypeWarnings.first.getDescription(), contains('Rust'));
-    expect(rustRefTypeWarnings.map((p) => p.classId).toSet(), containsAll(['Hero', 'Unit']));
+    // Classes are structs in Rust whatever their type is, which is nothing to warn about
+    expect(problems.where((p) => p.details == 'Rust'), isEmpty);
 
     // When both Godot and Rust generators are present:
     dbModel.settings.generators = [

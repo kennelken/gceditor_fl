@@ -252,10 +252,6 @@
 	"@problemUnsupportedValueType": {
 		"description": ""
 	},
-	"problemUnsupportedReferenceType": "Unsupported reference type",
-	"@problemUnsupportedReferenceType": {
-		"description": ""
-	},
 	"problemUnsupportedRecursiveValueType": "Value type holds itself",
 	"@problemUnsupportedRecursiveValueType": {
 		"description": ""
