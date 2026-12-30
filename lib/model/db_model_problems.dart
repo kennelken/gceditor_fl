@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:darq/darq.dart';
+import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -59,6 +60,28 @@ enum ProblemType {
   unsupportedInterface,
   unsupportedValueType,
   unsupportedReferenceType,
+  unsupportedDictionaryKeyType,
+}
+
+/// Types with fractions have no `Eq` and `Hash` in Rust, so they cannot be keys of a `HashMap`.
+const _unhashableRustKeyTypes = {
+  ClassFieldType.float,
+  ClassFieldType.double,
+  ClassFieldType.color,
+  ClassFieldType.vector2,
+  ClassFieldType.vector3,
+  ClassFieldType.vector4,
+  ClassFieldType.rectangle,
+};
+
+/// Dictionary fields for which no compiling Rust code can be generated.
+Iterable<(ClassMetaEntity, ClassMetaFieldDescription)> findUnsupportedRustDictionaryKeys(DbModel model) sync* {
+  for (final classEntity in model.cache.allClasses) {
+    for (final field in classEntity.fields) {
+      if (field.typeInfo.type == ClassFieldType.dictionary && _unhashableRustKeyTypes.contains(field.keyTypeInfo!.type)) //
+        yield (classEntity, field);
+    }
+  }
 }
 
 List<DbModelProblem> computeProblems(String modelJson) {
@@ -577,6 +600,21 @@ void _computeAndAppendGeneratorProblems(DbModel model, List<DbModelProblem> resu
   final hasRust = generators.any((g) => g.$type == GeneratorType.rust);
 
   if (!hasGodot && !hasRust) return;
+
+  if (hasRust) {
+    for (final (classEntity, field) in findUnsupportedRustDictionaryKeys(model)) {
+      result.add(
+        DbModelProblem(
+          severity: ProblemSeverity.error,
+          type: ProblemType.unsupportedDictionaryKeyType,
+          details: 'Rust',
+          classId: classEntity.id,
+          fieldId: field.id,
+          value: 'Rust cannot use ${field.keyTypeInfo!.type.name} as a dictionary key',
+        ),
+      );
+    }
+  }
 
   for (final classEntity in model.cache.allClasses) {
     final isInterface = classEntity.classType == ClassType.interface;

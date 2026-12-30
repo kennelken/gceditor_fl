@@ -39,7 +39,7 @@ Built-in types: ${McpTypes.builtInTypes.join(', ')}.
 Composite types:
 - `reference<X>`: X is a class or an enum. The short form `X` is accepted too.
 - `list<T>`, `set<T>`: T is a built-in type (except text) or reference<X>.
-- `dictionary<K,V>`: K and V follow the same rule as T.
+- `dictionary<K,V>`: K and V follow the same rule as T. With the rust generator K can not be float, double, color, vector2, vector3, vector4 or rectangle.
 - `listInline<X>`: a list of X objects stored directly in the cell. X must be a class without a parent and interfaces, with non-collection fields only.
 Collections can not be nested. Use listInline or a separate table instead.
 

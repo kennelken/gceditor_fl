@@ -147,6 +147,8 @@ extension DbModelProblemUi on DbModelProblem {
           return Loc.get.problemUnsupportedValueType;
         case ProblemType.unsupportedReferenceType:
           return Loc.get.problemUnsupportedReferenceType;
+        case ProblemType.unsupportedDictionaryKeyType:
+          return Loc.get.problemUnsupportedDictionaryKeyType;
       }
     }();
     if (details != null && details!.isNotEmpty) {

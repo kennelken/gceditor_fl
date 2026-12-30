@@ -256,6 +256,10 @@
 	"@problemUnsupportedReferenceType": {
 		"description": ""
 	},
+	"problemUnsupportedDictionaryKeyType": "Unsupported dictionary key type",
+	"@problemUnsupportedDictionaryKeyType": {
+		"description": ""
+	},
 	"problemsTitle": "Problems",
 	"@problemsTitle": {
 		"description": ""

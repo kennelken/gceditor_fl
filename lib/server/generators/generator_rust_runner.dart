@@ -9,6 +9,7 @@ import 'package:gceditor/model/db/data_table_cell_value.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
 import 'package:gceditor/model/db/generator_rust.dart';
+import 'package:gceditor/model/db_model_problems.dart';
 import 'package:gceditor/model/db/table_meta_entity.dart';
 import 'package:gceditor/model/state/custom_data_classes.dart';
 import 'package:gceditor/model/state/db_model_extensions.dart';
@@ -53,6 +54,13 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
   @override
   Future<GeneratorResult> execute(String outputFolder, DbModel model, GeneratorRust data, GeneratorAdditionalInformation additionalInfo) async {
     try {
+      final unsupportedKeys = findUnsupportedRustDictionaryKeys(model)
+          .map((e) => '${e.$1.id}.${e.$2.id} (${e.$2.keyTypeInfo!.type.name})')
+          .join(', ');
+      if (unsupportedKeys.isNotEmpty) {
+        return GeneratorResult.error('Rust cannot use these types as dictionary keys: $unsupportedKeys');
+      }
+
       final indexBuilders = _getIndexBuilders(model, data);
       final listBuilders = _getListBuilders(model, data);
       final result = _rootTemplate.format({
@@ -305,9 +313,10 @@ pub struct ${pair.$1}Fory {
     if (data.useBevyMath) return sb.toString();
 
     final derive = _structDerive(data, copy: true);
+    final hashableDerive = _structDerive(data, copy: true, eqHash: true);
     if (!data.useGlam) {
       for (final pair in [('Vec2', 'f32'), ('IVec2', 'i32')]) {
-        sb.writeln('''$derive
+        sb.writeln('''${pair.$2 == 'i32' ? hashableDerive : derive}
 pub struct ${pair.$1} {
     pub x: ${pair.$2},
     pub y: ${pair.$2},
@@ -319,7 +328,7 @@ impl ${pair.$1} {
 ''');
       }
       for (final pair in [('Vec3', 'f32'), ('IVec3', 'i32')]) {
-        sb.writeln('''$derive
+        sb.writeln('''${pair.$2 == 'i32' ? hashableDerive : derive}
 pub struct ${pair.$1} {
     pub x: ${pair.$2},
     pub y: ${pair.$2},
@@ -332,7 +341,7 @@ impl ${pair.$1} {
 ''');
       }
       for (final pair in [('Vec4', 'f32'), ('IVec4', 'i32')]) {
-        sb.writeln('''$derive
+        sb.writeln('''${pair.$2 == 'i32' ? hashableDerive : derive}
 pub struct ${pair.$1} {
     pub x: ${pair.$2},
     pub y: ${pair.$2},
@@ -348,7 +357,7 @@ impl ${pair.$1} {
     }
     for (final pair in [('Rect', 'Vec2', 'f32'), ('IRect', 'IVec2', 'i32')]) {
       final foryAttr = (data.useFory && data.useGlam) ? '${_indent}#[fory(with = ${pair.$2}Fory)]\n' : '';
-      sb.writeln('''$derive
+      sb.writeln('''${pair.$3 == 'i32' ? hashableDerive : derive}
 pub struct ${pair.$1} {
 $foryAttr    pub min: ${pair.$2},
 $foryAttr    pub max: ${pair.$2},
@@ -1644,76 +1653,96 @@ impl ${pair.$1} {
   String _getSimpleElementParser(DbModel model, GeneratorRust data, ClassFieldDescriptionDataInfo type) {
     switch (type.type) {
       case ClassFieldType.bool:
-        return '|v, context| parse_bool(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_bool(Some(v), context)';
       case ClassFieldType.int:
-        return '|v, context| parse_i32(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_i32(Some(v), context)';
       case ClassFieldType.long:
       case ClassFieldType.date:
       case ClassFieldType.duration:
-        return '|v, context| parse_i64(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_i64(Some(v), context)';
       case ClassFieldType.float:
-        return '|v, context| parse_f32(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_f32(Some(v), context)';
       case ClassFieldType.double:
-        return '|v, context| parse_f64(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_f64(Some(v), context)';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
-        return '|v, _| parse_string(Some(v))';
+        return '|v: &serde_json::Value, _: &mut ParserContext| parse_string(Some(v))';
       case ClassFieldType.color:
-        return '|v, context| parse_color(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_color(Some(v), context)';
       case ClassFieldType.vector2:
-        return '|v, context| parse_vec2(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_vec2(Some(v), context)';
       case ClassFieldType.vector2Int:
-        return '|v, context| parse_ivec2(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_ivec2(Some(v), context)';
       case ClassFieldType.vector3:
-        return '|v, context| parse_vec3(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_vec3(Some(v), context)';
       case ClassFieldType.vector3Int:
-        return '|v, context| parse_ivec3(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_ivec3(Some(v), context)';
       case ClassFieldType.vector4:
-        return '|v, context| parse_vec4(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_vec4(Some(v), context)';
       case ClassFieldType.vector4Int:
-        return '|v, context| parse_ivec4(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_ivec4(Some(v), context)';
       case ClassFieldType.rectangle:
-        return '|v, context| parse_rect(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_rect(Some(v), context)';
       case ClassFieldType.rectangleInt:
-        return '|v, context| parse_irect(Some(v), context)';
+        return '|v: &serde_json::Value, context: &mut ParserContext| parse_irect(Some(v), context)';
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(type.classId!);
         if (classEntity is ClassMetaEntityEnum) {
           final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
-          return '|v, context| parse_enum::<$enumType>(Some(v), "$enumType", context)';
+          return '|v: &serde_json::Value, context: &mut ParserContext| parse_enum::<$enumType>(Some(v), "$enumType", context)';
         }
-        return '|v, _| parse_string(Some(v))';
+        return '|v: &serde_json::Value, _: &mut ParserContext| parse_string(Some(v))';
       default:
-        return '|v, _| parse_string(Some(v))';
+        return '|v: &serde_json::Value, _: &mut ParserContext| parse_string(Some(v))';
     }
   }
 
   String _getSimpleKeyParser(DbModel model, GeneratorRust data, ClassFieldDescriptionDataInfo type) {
     switch (type.type) {
       case ClassFieldType.bool:
-        return '|k, context| match k { "true" | "1" => true, "false" | "0" => false, _ => { context.log_error(format!("Failed to parse bool key: {k}")); false } }';
+        return '|k: &str, context: &mut ParserContext| match k { "true" | "1" => true, "false" | "0" => false, _ => { context.log_error(format!("Failed to parse bool key: {k}")); false } }';
       case ClassFieldType.int:
-        return '|k, context| k.parse::<i32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i32 key: {k}")); 0 })';
+        return '|k: &str, context: &mut ParserContext| k.parse::<i32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i32 key: {k}")); 0 })';
       case ClassFieldType.long:
       case ClassFieldType.date:
       case ClassFieldType.duration:
-        return '|k, context| k.parse::<i64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i64 key: {k}")); 0 })';
+        return '|k: &str, context: &mut ParserContext| k.parse::<i64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse i64 key: {k}")); 0 })';
       case ClassFieldType.float:
-        return '|k, context| k.parse::<f32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f32 key: {k}")); 0.0 })';
+        return '|k: &str, context: &mut ParserContext| k.parse::<f32>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f32 key: {k}")); 0.0 })';
       case ClassFieldType.double:
-        return '|k, context| k.parse::<f64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f64 key: {k}")); 0.0 })';
+        return '|k: &str, context: &mut ParserContext| k.parse::<f64>().unwrap_or_else(|_| { context.log_error(format!("Failed to parse f64 key: {k}")); 0.0 })';
+      case ClassFieldType.color:
+        return _keyParserThroughValueParser('parse_color');
+      case ClassFieldType.vector2:
+        return _keyParserThroughValueParser('parse_vec2');
+      case ClassFieldType.vector2Int:
+        return _keyParserThroughValueParser('parse_ivec2');
+      case ClassFieldType.vector3:
+        return _keyParserThroughValueParser('parse_vec3');
+      case ClassFieldType.vector3Int:
+        return _keyParserThroughValueParser('parse_ivec3');
+      case ClassFieldType.vector4:
+        return _keyParserThroughValueParser('parse_vec4');
+      case ClassFieldType.vector4Int:
+        return _keyParserThroughValueParser('parse_ivec4');
+      case ClassFieldType.rectangle:
+        return _keyParserThroughValueParser('parse_rect');
+      case ClassFieldType.rectangleInt:
+        return _keyParserThroughValueParser('parse_irect');
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(type.classId!);
         if (classEntity is ClassMetaEntityEnum) {
           final enumType = '${data.prefix}${classEntity.id}${data.postfix}';
-          return '|k, context| $enumType::from_str(k).unwrap_or_else(|| { context.log_error(format!("Unknown enum key \'{k}\' for $enumType")); $enumType::default() })';
+          return '|k: &str, context: &mut ParserContext| $enumType::from_str(k).unwrap_or_else(|| { context.log_error(format!("Unknown enum key \'{k}\' for $enumType")); $enumType::default() })';
         }
-        return '|k, _| k.to_string()';
+        return '|k: &str, _: &mut ParserContext| k.to_string()';
       default:
-        return '|k, _| k.to_string()';
+        return '|k: &str, _: &mut ParserContext| k.to_string()';
     }
   }
+
+  String _keyParserThroughValueParser(String parser) => '|k: &str, context: &mut ParserContext| $parser(Some(&serde_json::Value::from(k)), context)';
 
   String _getIndexFields(DbModel model, GeneratorRust data) {
     final sb = StringBuffer();

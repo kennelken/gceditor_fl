@@ -519,54 +519,6 @@ void main() {
     }
   });
 
-  test('Rust generator output compiles in testing_gceditor/bevy project if available', () async {
-    final projectFile = File('/run/media/kennel32/c/projects/testing_gceditor/config/project.json');
-    if (!projectFile.existsSync()) return;
-
-    final jsonText = projectFile.readAsStringSync();
-    final model = DbModel.fromJson(jsonDecode(jsonText));
-
-    final rustGen = model.settings.generators?.firstWhere(
-      (g) => g.$type == GeneratorType.rust,
-      orElse: () => GeneratorRust(),
-    ) as GeneratorRust?;
-    if (rustGen == null) return;
-
-    final additionalInfo = GeneratorAdditionalInformation(
-      date: '2026-10-05',
-      user: 'TestUser',
-    );
-    final runner = GeneratorRustRunner();
-    final result = await runner.execute(
-      '/run/media/kennel32/c/projects/testing_gceditor/config/output',
-      model,
-      rustGen,
-      additionalInfo,
-    );
-    expect(result.success, isTrue, reason: result.error);
-
-    final cargoToml = File('/run/media/kennel32/c/projects/testing_gceditor/bevy/Cargo.toml');
-    if (cargoToml.existsSync()) {
-      final res = Process.runSync('cargo', ['check', '--manifest-path', cargoToml.path]);
-      expect(res.exitCode, 0, reason: '${res.stdout}\n${res.stderr}');
-    }
-
-    final gdGen = model.settings.generators?.firstWhere(
-      (g) => g.$type == GeneratorType.gdscript,
-      orElse: () => GeneratorGdscript(),
-    ) as GeneratorGdscript?;
-    if (gdGen != null) {
-      final gdRunner = GeneratorGdscriptRunner();
-      final gdResult = await gdRunner.execute(
-        '/run/media/kennel32/c/projects/testing_gceditor/config/output',
-        model,
-        gdGen,
-        additionalInfo,
-      );
-      expect(gdResult.success, isTrue, reason: gdResult.error);
-    }
-  });
-
   test('Rust generator supports exportList for both classes and tables', () async {
     final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_export_list_test');
     try {

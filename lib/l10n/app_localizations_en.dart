@@ -188,6 +188,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get problemUnsupportedReferenceType => 'Unsupported reference type';
 
   @override
+  String get problemUnsupportedDictionaryKeyType =>
+      'Unsupported dictionary key type';
+
+  @override
   String get problemsTitle => 'Problems';
 
   @override
