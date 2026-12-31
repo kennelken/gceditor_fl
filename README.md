@@ -104,7 +104,7 @@ It executes the same commands, validation and generators as the application, so 
 
 ## Install
 ### Download
-Download `gceditor_mcp_<os>_<version>.zip` from the [Releases](https://github.com/kennelken/gceditor_fl/releases) section and unpack it to a permanent location. It contains a single executable: `gceditor_mcp` (`gceditor_mcp.exe` on Windows).
+Download `gceditor_<os>_<version>.zip` from the [Releases](https://github.com/kennelken/gceditor_fl/releases) section and unpack it to a permanent location. The archive contains both the application and the MCP server, which is the single executable `gceditor_mcp` (`gceditor_mcp.exe` on Windows) in the `gceditor` folder of the archive.
 
 The macOS build is for Apple Silicon only and is not signed. If macOS blocks it, run `xattr -d com.apple.quarantine gceditor_mcp`. On an Intel Mac build it from the source code.
 ### Build from the source code

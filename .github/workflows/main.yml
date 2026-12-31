@@ -34,30 +34,24 @@ jobs:
           flutter config --enable-windows-desktop
           flutter build windows --release
 
+      - name: Build mcp server
+        shell: bash
+        run: |
+          dart compile exe bin/gceditor_mcp.dart -o build/windows/x64/runner/Release/gceditor_mcp.exe
+          ./build/windows/x64/runner/Release/gceditor_mcp.exe --version
+
+      # the archive has to contain the single top-level folder "gceditor"
+      - name: Prepare windows folder
+        shell: bash
+        run: |
+          mkdir dist
+          mv build/windows/x64/runner/Release dist/gceditor
+
       - name: Upload windows build
         uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: build/windows/x64/runner/Release
-
-      - name: Build mcp server
-        shell: bash
-        run: |
-          mkdir -p mcp_bin
-          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp.exe
-          ./mcp_bin/gceditor_mcp.exe --version
-
-      # archived here because upload-artifact does not preserve the executable permission
-      - name: Archive mcp server
-        shell: bash
-        working-directory: mcp_bin
-        run: 7z a ../gceditor_mcp_windows.zip gceditor_mcp.exe
-
-      - name: Upload mcp server
-        uses: actions/upload-artifact@v4
-        with:
-          name: mcp-windows
-          path: gceditor_mcp_windows.zip
+          path: dist
 
   build-web:
     runs-on: ubuntu-latest
@@ -77,11 +71,16 @@ jobs:
       - name: Build web
         run: flutter build web --release
 
+      - name: Prepare web folder
+        run: |
+          mkdir dist
+          mv build/web dist/gceditor
+
       - name: Upload web build
         uses: actions/upload-artifact@v4
         with:
           name: web-build
-          path: build/web
+          path: dist
 
   build-linux:
     runs-on: ubuntu-latest
@@ -108,30 +107,24 @@ jobs:
           flutter config --enable-linux-desktop
           flutter build linux --release
 
+      - name: Build mcp server
+        run: |
+          dart compile exe bin/gceditor_mcp.dart -o build/linux/x64/release/bundle/gceditor_mcp
+          ./build/linux/x64/release/bundle/gceditor_mcp --version
+
+      # archived here because upload-artifact does not preserve the executable permission
+      - name: Archive linux build
+        run: |
+          mkdir dist
+          mv build/linux/x64/release/bundle dist/gceditor
+          cd dist
+          zip -9 -y -r -q ../gceditor_linux.zip gceditor
+
       - name: Upload linux build
         uses: actions/upload-artifact@v4
         with:
           name: linux-build
-          path: build/linux/x64/release/bundle
-
-      - name: Build mcp server
-        shell: bash
-        run: |
-          mkdir -p mcp_bin
-          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp
-          ./mcp_bin/gceditor_mcp --version
-
-      # archived here because upload-artifact does not preserve the executable permission
-      - name: Archive mcp server
-        shell: bash
-        working-directory: mcp_bin
-        run: zip -9 ../gceditor_mcp_linux.zip gceditor_mcp
-
-      - name: Upload mcp server
-        uses: actions/upload-artifact@v4
-        with:
-          name: mcp-linux
-          path: gceditor_mcp_linux.zip
+          path: gceditor_linux.zip
 
   build-macos:
     runs-on: macos-latest
@@ -153,35 +146,24 @@ jobs:
           flutter config --enable-macos-desktop
           flutter build macos --release
 
+      - name: Build mcp server
+        run: |
+          dart compile exe bin/gceditor_mcp.dart -o build/macos/Build/Products/Release/gceditor_mcp
+          ./build/macos/Build/Products/Release/gceditor_mcp --version
+
+      # archived here because upload-artifact does not preserve the executable permission
       - name: Archive macos build
         run: |
-          cd build/macos/Build/Products/Release
-          zip -9 -y -r -q gceditor.zip gceditor.app
+          mkdir -p dist/gceditor
+          mv build/macos/Build/Products/Release/gceditor.app build/macos/Build/Products/Release/gceditor_mcp dist/gceditor
+          cd dist
+          zip -9 -y -r -q ../gceditor_macos.zip gceditor
 
       - name: Upload macos build
         uses: actions/upload-artifact@v4
         with:
           name: macos-build
-          path: build/macos/Build/Products/Release/gceditor.zip
-
-      - name: Build mcp server
-        shell: bash
-        run: |
-          mkdir -p mcp_bin
-          dart compile exe bin/gceditor_mcp.dart -o mcp_bin/gceditor_mcp
-          ./mcp_bin/gceditor_mcp --version
-
-      # archived here because upload-artifact does not preserve the executable permission
-      - name: Archive mcp server
-        shell: bash
-        working-directory: mcp_bin
-        run: zip -9 ../gceditor_mcp_macos.zip gceditor_mcp
-
-      - name: Upload mcp server
-        uses: actions/upload-artifact@v4
-        with:
-          name: mcp-macos
-          path: gceditor_mcp_macos.zip
+          path: gceditor_macos.zip
 
   release:
     needs: [build-windows, build-web, build-linux, build-macos]
@@ -214,44 +196,15 @@ jobs:
           name: macos-build
           path: macos-build
 
-      - name: Download mcp servers
-        uses: actions/download-artifact@v4
-        with:
-          pattern: mcp-*
-          path: mcp-builds
-          merge-multiple: true
-
-      - name: Add release tag to mcp servers names
+      # linux and macos are already archived by their build jobs
+      - name: Prepare release archives
         env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          for name in windows linux macos; do
-            mv "mcp-builds/gceditor_mcp_$name.zip" "gceditor_mcp_${name}_$TAG.zip"
-          done
-
-      - name: Archive windows build
-        uses: vimtor/action-zip@v1
-        with:
-          files: windows-build
-          dest: gceditor_windows_${{ github.event.release.tag_name }}.zip
-
-      - name: Archive web build
-        uses: vimtor/action-zip@v1
-        with:
-          files: web-build
-          dest: gceditor_web_${{ github.event.release.tag_name }}.zip
-
-      - name: Archive linux build
-        uses: vimtor/action-zip@v1
-        with:
-          files: linux-build
-          dest: gceditor_linux_${{ github.event.release.tag_name }}.zip
-
-      - name: Archive macos build
-        uses: vimtor/action-zip@v1
-        with:
-          files: macos-build
-          dest: gceditor_macos_${{ github.event.release.tag_name }}.zip
+          (cd windows-build && zip -9 -r -q "../gceditor_windows_$TAG.zip" gceditor)
+          (cd web-build && zip -9 -r -q "../gceditor_web_$TAG.zip" gceditor)
+          mv linux-build/gceditor_linux.zip "gceditor_linux_$TAG.zip"
+          mv macos-build/gceditor_macos.zip "gceditor_macos_$TAG.zip"
 
       - name: Upload artifacts to release
         uses: softprops/action-gh-release@v2
@@ -262,7 +215,4 @@ jobs:
             gceditor_web_${{ github.event.release.tag_name }}.zip
             gceditor_linux_${{ github.event.release.tag_name }}.zip
             gceditor_macos_${{ github.event.release.tag_name }}.zip
-            gceditor_mcp_windows_${{ github.event.release.tag_name }}.zip
-            gceditor_mcp_linux_${{ github.event.release.tag_name }}.zip
-            gceditor_mcp_macos_${{ github.event.release.tag_name }}.zip
 
