@@ -39,7 +39,8 @@ Built-in types: ${McpTypes.builtInTypes.join(', ')}.
 Composite types:
 - `reference<X>`: X is a class or an enum. The short form `X` is accepted too.
 - `list<T>`, `set<T>`: T is a built-in type (except text) or reference<X>.
-- `dictionary<K,V>`: K and V follow the same rule as T.
+- With the csharp generator a value type can not have a reference field to itself, directly or through other value types (collections are fine).
+- `dictionary<K,V>`: K and V follow the same rule as T. With the rust generator K can not be float, double, color, vector2, vector3, vector4 or rectangle.
 - `listInline<X>`: a list of X objects stored directly in the cell. X must be a class without a parent and interfaces, with non-collection fields only.
 Collections can not be nested. Use listInline or a separate table instead.
 
@@ -81,13 +82,14 @@ Do not modify a project while it is open there. Ask the user to close it first a
   'generators': '''
 # Generators
 Configured by update_settings (`generators` replaces the whole list) and executed by run_generators. Files are written to `output_path` (relative to the project file, "output" by default).
+The generated JSON loaders report problems of the data, missing fields included, to an error handler and go on loading. The default handler logs them; pass your own for anything else.
 | type | default file | options |
 |---|---|---|
 | json | ModelRoot.json | indentation |
 | csharp | ModelRoot.cs | namespace, prefix, prefix_interface, postfix, embed_data |
 | java | ModelRoot.java | namespace, prefix, prefix_interface, postfix, embed_data |
 | gdscript | ModelRoot.gd | prefix, postfix, embed_data |
-| rust | ModelRoot.rs | prefix, postfix, use_bevy_math, use_glam, use_serde, use_fory, embed_data |
+| rust | ModelRoot.rs | prefix, postfix, use_bevy_math, use_glam, use_serde, use_fory, use_global_root, embed_data |
 
 - `json` exports the data. The code generators export the classes and the parser of that json, so a project normally has the json generator plus one per language.
 - prefix/postfix are added to the generated class names: class `Item` becomes `ModelItem` by default.

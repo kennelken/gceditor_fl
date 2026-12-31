@@ -252,8 +252,12 @@
 	"@problemUnsupportedValueType": {
 		"description": ""
 	},
-	"problemUnsupportedReferenceType": "Unsupported reference type",
-	"@problemUnsupportedReferenceType": {
+	"problemUnsupportedRecursiveValueType": "Value type holds itself",
+	"@problemUnsupportedRecursiveValueType": {
+		"description": ""
+	},
+	"problemUnsupportedDictionaryKeyType": "Unsupported dictionary key type",
+	"@problemUnsupportedDictionaryKeyType": {
 		"description": ""
 	},
 	"problemsTitle": "Problems",

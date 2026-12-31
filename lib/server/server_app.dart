@@ -25,6 +25,7 @@ import 'package:path/path.dart' as path;
 import 'package:socket_io/socket_io.dart';
 
 import 'commands_processor.dart';
+import 'project_file_writer.dart';
 
 class ServerApp {
   final int port;
@@ -35,6 +36,7 @@ class ServerApp {
   final Map<Socket, String> _authorizedClients = <Socket, String>{};
   final _commandProcessorByClient = <Socket, CommandsProcessor>{};
   bool _waitingForSave = false;
+  late final ProjectFileWriter _projectFileWriter = ProjectFileWriter(projectFile);
 
   ServerApp({
     required this.port,
@@ -137,6 +139,8 @@ class ServerApp {
       final jsonText = Config.fileJsonOptions.convert(dbModel.toJson());
       projectFile.writeAsString(jsonText);
     }
+
+    _projectFileWriter.remember(Config.fileJsonOptions.convert(dbModel.toJson()));
 
     providerContainer.read(serverStateProvider).setModel(dbModel);
 
@@ -418,7 +422,10 @@ class ServerApp {
 
     providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.debug, 'ServerApp: saving the model'));
     try {
-      await projectFile.writeAsString(jsonText, flush: true);
+      if (!await _projectFileWriter.write(jsonText)) {
+        providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.debug, 'ServerApp: the model is unchanged, the file is left alone'));
+        return;
+      }
       providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.debug, 'ServerApp: the model has been saved successfully'));
       
       // Delay slightly to prevent git from missing the change due to identical mtime and size (racy git problem)

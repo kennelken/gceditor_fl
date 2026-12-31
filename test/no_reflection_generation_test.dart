@@ -161,10 +161,10 @@ void main() {
       expect(csCode.contains('throw new Exception(\$"Can not create a new instance of an unexpected class'), isFalse);
       expect(csCode.contains('throw new Exception(\$"Unknown table'), isFalse);
       expect(csCode.contains('ParseInt(valuesById["level"], context)'), isTrue);
-      expect(csCode.contains('ParseString(valuesById["name"])'), isTrue);
+      expect(csCode.contains('ParseString(valuesById["name"], context)'), isTrue);
       expect(csCode.contains('ParseEnum<GameElementData>(valuesById["element"], context)'), isTrue);
       expect(csCode.contains('ParseReference<GameHeroData>(valuesById["target"], objectsByIds, context)'), isTrue);
-      expect(csCode.contains('ParseList(valuesById["scores"], v => ParseInt(v, context), emptyCollectionFactory)'), isTrue);
+      expect(csCode.contains('ParseList(valuesById["scores"], v => ParseInt(v, context), emptyCollectionFactory, context)'), isTrue);
 
       final dotnetCheck = await Process.run('which', ['dotnet']);
       if (dotnetCheck.exitCode == 0) {
@@ -230,10 +230,10 @@ void main() {
       expect(javaCode.contains('throw new RuntimeException(String.format("Unknown table'), isFalse);
       expect(javaCode.contains('throw new IllegalArgumentException(String.format("Can not create a new instance of an unexpected class'), isFalse);
       expect(javaCode.contains('ParseInt(valuesById.get("level"), context)'), isTrue);
-      expect(javaCode.contains('ParseString(valuesById.get("name"))'), isTrue);
+      expect(javaCode.contains('ParseString(valuesById.get("name"), context)'), isTrue);
       expect(javaCode.contains('GceditorJsonParser.<GameElementData>ParseEnum(valuesById.get("element"), GameElementData.class, context)'), isTrue);
       expect(javaCode.contains('GceditorJsonParser.<GameHeroData>ParseReference(valuesById.get("target"), objectsByIds, context)'), isTrue);
-      expect(javaCode.contains('ParseList(valuesById.get("scores"), Integer.class, v -> ParseInt(v, context), emptyCollectionFactory)'), isTrue);
+      expect(javaCode.contains('ParseList(valuesById.get("scores"), Integer.class, v -> ParseInt(v, context), emptyCollectionFactory, context)'), isTrue);
     } finally {
       tempDir.deleteSync(recursive: true);
     }

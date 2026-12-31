@@ -23,6 +23,7 @@ GeneratorRust _$GeneratorRustFromJson(Map<String, dynamic> json) =>
           ? (json['useSerde'] as bool? ?? true)
           : ((json['jsonSerializer'] as String? ?? 'serde') == 'serde')
       ..useFory = json['useFory'] as bool? ?? false
+      ..useGlobalRoot = json['useGlobalRoot'] as bool? ?? true
       ..embedData = json['embedData'] as bool? ?? false;
 
 Map<String, dynamic> _$GeneratorRustToJson(GeneratorRust instance) {
@@ -43,6 +44,7 @@ Map<String, dynamic> _$GeneratorRustToJson(GeneratorRust instance) {
   val['useGlam'] = instance.useGlam;
   val['useSerde'] = instance.useSerde;
   val['useFory'] = instance.useFory;
+  val['useGlobalRoot'] = instance.useGlobalRoot;
   val['embedData'] = instance.embedData;
   return val;
 }

@@ -535,7 +535,7 @@ extension McpOperations on McpProject {
     GeneratorType.csharp: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
     GeneratorType.java: {'namespace', 'prefix', 'prefix_interface', 'postfix', 'embed_data'},
     GeneratorType.gdscript: {'prefix', 'postfix', 'embed_data'},
-    GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory', 'embed_data'},
+    GeneratorType.rust: {'prefix', 'postfix', 'use_bevy_math', 'use_glam', 'use_serde', 'use_fory', 'use_global_root', 'embed_data'},
   };
 
   BaseGenerator _buildGenerator(JsonMap args) {
@@ -569,6 +569,7 @@ extension McpOperations on McpProject {
         generator.useGlam = args['use_glam'] as bool? ?? generator.useGlam;
         generator.useSerde = args['use_serde'] as bool? ?? generator.useSerde;
         generator.useFory = args['use_fory'] as bool? ?? generator.useFory;
+        generator.useGlobalRoot = args['use_global_root'] as bool? ?? generator.useGlobalRoot;
         generator.embedData = args['embed_data'] as bool? ?? generator.embedData;
     }
     return result;

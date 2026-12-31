@@ -21,6 +21,9 @@ class GeneratorResult {
 }
 
 abstract class BaseGeneratorRunner<T extends BaseGenerator> {
+  /// Ends a line of generated code that only tells when or by whom it was made.
+  static const stampMarker = 'gceditor:stamp';
+
   Future<GeneratorResult> execute(String outputFolder, DbModel model, T data, GeneratorAdditionalInformation additionalInfo);
 }
 
@@ -89,6 +92,23 @@ mixin FilesComparer {
     final hashNew = _getHash(newResult, payloadStartNewResult);
 
     return hashOld != hashNew;
+  }
+
+  /// For generated code, which starts with three lines of header: the title, the date and the user.
+  /// A new date or user alone is not a change.
+  bool codeChanged(String newResult, String? oldResult) {
+    if (oldResult == null || oldResult.isEmpty) //
+      return true;
+
+    // Only the header and the marked lines tell when and by whom a file was made. A change there alone is no change.
+    String withoutStamps(String input) => input
+        .replaceAll(Config.newLinePattern, Config.newLineSymbol)
+        .split(Config.newLineSymbol)
+        .skip(3)
+        .where((line) => !line.endsWith(BaseGeneratorRunner.stampMarker))
+        .join(Config.newLineSymbol);
+
+    return withoutStamps(newResult) != withoutStamps(oldResult);
   }
 
   String _getHash(String input, int startingFrom) {

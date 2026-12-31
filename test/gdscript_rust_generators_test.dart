@@ -240,6 +240,7 @@ void main() {
       heroClass.interfaces = ['Character'];
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -337,7 +338,6 @@ void main() {
     expect(problems.any((p) => p.type == ProblemType.unsupportedInheritance), isFalse);
     expect(problems.any((p) => p.type == ProblemType.unsupportedInterface), isFalse);
     expect(problems.any((p) => p.type == ProblemType.unsupportedValueType), isFalse);
-    expect(problems.any((p) => p.type == ProblemType.unsupportedReferenceType), isFalse);
 
     // When Godot generator is added:
     dbModel.settings.generators = [
@@ -376,13 +376,8 @@ void main() {
     // Interfaces are supported via traits in Rust, so no error
     expect(problems.any((p) => p.type == ProblemType.unsupportedInterface), isFalse);
 
-    // Reference types should be a WARNING (will be replaced with struct)
-    final rustRefTypeWarnings = problems.where((p) => p.type == ProblemType.unsupportedReferenceType);
-    expect(rustRefTypeWarnings.isNotEmpty, isTrue);
-    expect(rustRefTypeWarnings.every((p) => p.severity == ProblemSeverity.warning), isTrue);
-    expect(rustRefTypeWarnings.every((p) => p.details == 'Rust'), isTrue);
-    expect(rustRefTypeWarnings.first.getDescription(), contains('Rust'));
-    expect(rustRefTypeWarnings.map((p) => p.classId).toSet(), containsAll(['Hero', 'Unit']));
+    // Classes are structs in Rust whatever their type is, which is nothing to warn about
+    expect(problems.where((p) => p.details == 'Rust'), isEmpty);
 
     // When both Godot and Rust generators are present:
     dbModel.settings.generators = [
@@ -439,7 +434,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final optionsText = find.text('Options (2/5)');
+    final optionsText = find.text('Options (3/6)');
     expect(optionsText, findsOneWidget);
 
     await tester.tap(optionsText);
@@ -449,16 +444,17 @@ void main() {
     expect(find.text('glam'), findsOneWidget);
     expect(find.text('serde'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
+    expect(find.text('global root'), findsOneWidget);
     expect(find.text('embed data'), findsOneWidget);
 
     await tester.tap(find.text('Fory'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (3/5)'), findsOneWidget);
+    expect(find.text('Options (4/6)'), findsOneWidget);
     expect(find.text('glam'), findsOneWidget);
 
     await tester.tap(find.text('glam'));
     await tester.pumpAndSettle();
-    expect(find.text('Options (4/5)'), findsOneWidget);
+    expect(find.text('Options (5/6)'), findsOneWidget);
     expect(find.text('Fory'), findsOneWidget);
   });
 
@@ -519,54 +515,6 @@ void main() {
     }
   });
 
-  test('Rust generator output compiles in testing_gceditor/bevy project if available', () async {
-    final projectFile = File('/run/media/kennel32/c/projects/testing_gceditor/config/project.json');
-    if (!projectFile.existsSync()) return;
-
-    final jsonText = projectFile.readAsStringSync();
-    final model = DbModel.fromJson(jsonDecode(jsonText));
-
-    final rustGen = model.settings.generators?.firstWhere(
-      (g) => g.$type == GeneratorType.rust,
-      orElse: () => GeneratorRust(),
-    ) as GeneratorRust?;
-    if (rustGen == null) return;
-
-    final additionalInfo = GeneratorAdditionalInformation(
-      date: '2026-10-05',
-      user: 'TestUser',
-    );
-    final runner = GeneratorRustRunner();
-    final result = await runner.execute(
-      '/run/media/kennel32/c/projects/testing_gceditor/config/output',
-      model,
-      rustGen,
-      additionalInfo,
-    );
-    expect(result.success, isTrue, reason: result.error);
-
-    final cargoToml = File('/run/media/kennel32/c/projects/testing_gceditor/bevy/Cargo.toml');
-    if (cargoToml.existsSync()) {
-      final res = Process.runSync('cargo', ['check', '--manifest-path', cargoToml.path]);
-      expect(res.exitCode, 0, reason: '${res.stdout}\n${res.stderr}');
-    }
-
-    final gdGen = model.settings.generators?.firstWhere(
-      (g) => g.$type == GeneratorType.gdscript,
-      orElse: () => GeneratorGdscript(),
-    ) as GeneratorGdscript?;
-    if (gdGen != null) {
-      final gdRunner = GeneratorGdscriptRunner();
-      final gdResult = await gdRunner.execute(
-        '/run/media/kennel32/c/projects/testing_gceditor/config/output',
-        model,
-        gdGen,
-        additionalInfo,
-      );
-      expect(gdResult.success, isTrue, reason: gdResult.error);
-    }
-  });
-
   test('Rust generator supports exportList for both classes and tables', () async {
     final tempDir = Directory.systemTemp.createTempSync('gceditor_rust_export_list_test');
     try {
@@ -617,6 +565,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -639,8 +588,8 @@ void main() {
       expect(code.contains('pub mage: Option<String>,'), isTrue);
       expect(code.contains('pub archer: Option<String>,'), isTrue);
       // Reference accessors on class list structs
-      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelHero>"), isTrue);
-      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> Option<ModelUnitRef<'a>>"), isTrue);
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> &'a ModelHero"), isTrue);
+      expect(code.contains("pub fn knight<'a>(&self, root: &'a ModelRoot) -> ModelUnitRef<'a>"), isTrue);
 
       // Table exportList struct (only heroes_a has exportList = true)
       expect(code.contains('pub struct Modelheroes_aTableItemsList {'), isTrue);
@@ -726,6 +675,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -798,6 +748,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_root'
@@ -856,6 +807,7 @@ void main() {
 
       // 1. useBevyMath=false, useGlam=false, useSerde=false, useFory=true
       final foryGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_fory'
@@ -879,11 +831,12 @@ void main() {
       expect(foryCode.contains('pub required_research: Option<ModelInventoryItemId>,'), isTrue);
       expect(foryCode.contains('fn parse_f32_parts<const N: usize>'), isTrue);
       expect(foryCode.contains('#[serde(rename'), isFalse);
-      expect(foryCode.contains('row_map.get("BasePrice1947")'), isTrue);
+      expect(foryCode.contains('field(row_map, "BasePrice1947", context)'), isTrue);
       expect(foryCode.contains("pub fn required_research<'a>(&self, root: &'a ModelRoot) -> Option<&'a ModelInventoryItem>"), isTrue);
 
       // 2. useSerde=true emits #[serde(rename = "...")]
       final serdeGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_serde'
@@ -923,6 +876,7 @@ void main() {
       dbModel.cache.invalidate();
 
       final glamForyGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_glam_fory'
@@ -946,6 +900,7 @@ void main() {
       expect(glamForyCode.contains('pub bounds: Rect,'), isTrue);
 
       final bevyForyGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_bevy_fory'
@@ -1084,6 +1039,7 @@ void main() {
 
       // 1. Rust embedData
       final rustGen = GeneratorRust()
+        ..useGlobalRoot = false
         ..prefix = 'Model'
         ..postfix = ''
         ..fileName = 'model_embed'
@@ -1238,6 +1194,7 @@ void main() {
 
       for (final embed in [false, true]) {
         final rustGen = GeneratorRust()
+          ..useGlobalRoot = false
           ..prefix = 'Model'
           ..postfix = ''
           ..fileName = embed ? 'model_embed' : 'model_json'

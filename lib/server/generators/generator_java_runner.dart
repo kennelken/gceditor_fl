@@ -58,6 +58,7 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
   static const _paramAssignValueListProperties = 'assignValueListProperties';
   static const _paramParseFunction = 'parseFunction';
   static const _paramAssignValueCases = 'assignValueCases';
+  static const _paramTableNames = 'tableNames';
   static const _paramMaxStructDepth = 'maxStructDepth';
 
   static const _paramItemsListPropertiesList = 'itemsListPropertiesBody';
@@ -89,11 +90,15 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
               ? '/** Usage:\n *  var modelRoot = ${data.prefix}Root${data.postfix}.Create();\n */'
               : '/** Dependencies:\n *  https://github.com/FasterXML/jackson (fasterxml.jackson.core.databind) is required for this parser to work\n *\n *  Usage:\n *  var modelRoot = new ${data.prefix}Root${data.postfix}();\n *  ${data.prefix}Root${data.postfix}.GceditorJsonParser.Parse(str, modelRoot, errorData -> HandleError(errorData));\n */',
           _paramJsonImports: data.embedData ? '' : 'import com.fasterxml.jackson.databind.ObjectMapper;\n',
+          // Embedded data brings them along, see the create section.
+          _paramGetPathByEnumOverloads: data.embedData ? '' : _getPathByEnumOverloads(model, data),
           _paramParserContextSection: data.embedData
               ? ''
               : '''    public static class ParserContext
     {
         public Consumer<ErrorData> onError;
+        /** What is being read, to tell where a problem is. */
+        public String location;
 
         public ParserContext()
         {
@@ -112,6 +117,8 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
 
         public void logError(String message, IIdentifiable entity, Exception exception)
         {
+            if (location != null)
+                message = location + ": " + message;
             if (onError != null)
                 onError.accept(new ErrorData(entity, exception, message));
         }
@@ -126,9 +133,9 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
                     _paramPostfix: data.postfix,
                     _paramListInstantiate: _getListInstantiate(model, data),
                     _paramAssignValueCases: _getAssignValuesCases(model, data),
+                    _paramTableNames: model.cache.allDataTables.map((t) => '"${t.id}"').join(', '),
                     _paramMaxStructDepth: _getMaxStructDepth(model, 3),
                     _paramTableClassMap: _getTableClassMap(model, data),
-                    _paramGetPathByEnumOverloads: _getPathByEnumOverloads(model, data),
                   },
                 ),
           _paramListItemsListsAssignment: _getListItemsListAssignment(model, data),
@@ -144,7 +151,7 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
         fileExtension: data.fileExtension,
       );
 
-      if (!resultChanged(result, previousResult, 'package ')) //
+      if (!codeChanged(result, previousResult)) //
         return GeneratorResult.success();
 
       final saveError = await saveToFile(
@@ -226,8 +233,11 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
 
       final thisAndParentClasses = model.cache.getImplementingClasses(classEntity).concat([classEntity]).map((e) => e.id).toSet();
 
-      final allItems =
-          model.cache.allDataTables.where((element) => thisAndParentClasses.contains(element.classId)).toMap((e) => MapEntry(e.classId, e.rows));
+      // Every row of every table: a class can have several tables.
+      final allItems = [
+        for (final table in model.cache.allDataTables.where((t) => thisAndParentClasses.contains(t.classId)))
+          for (final row in table.rows) (classId: table.classId, rowId: row.id),
+      ];
 
       final classDefinition = _classItemsListTemplate.format(
         {
@@ -236,23 +246,23 @@ class GeneratorJavaRunner extends BaseGeneratorRunner<GeneratorJava> with Output
           _paramPostfix: data.postfix,
           _paramClass: classEntity.id,
           _paramMetaEntityType: MetaEntityType.Class.name,
-          _paramItemsListPropertiesList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListPropertyEntryTemplate.format({
+          _paramItemsListPropertiesList: allItems
+              .map((row) => _paramItemsListPropertyEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
-          _paramItemsListConstructorList: allItems.entries
-              .selectMany((kvp, _) => kvp.value.map((e) => _paramItemsListConstructorEntryTemplate.format({
+          _paramItemsListConstructorList: allItems
+              .map((row) => _paramItemsListConstructorEntryTemplate.format({
                     _paramPrefix: data.prefix,
                     _paramPrefixInterface: data.prefixInterface,
                     _paramPostfix: data.postfix,
-                    _paramClassName: kvp.key,
-                    _paramEntryName: e.id,
-                  })))
+                    _paramClassName: row.classId,
+                    _paramEntryName: row.rowId,
+                  }))
               .join(),
         },
       );
@@ -674,16 +684,16 @@ ${_makeSummary(' */', indentDepth, false)}''';
         return _getAssignSimpleValueFunction(model, data, field.typeInfo, value);
 
       case ClassFieldType.list:
-        return 'ParseList(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseList(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
 
       case ClassFieldType.listInline:
-        return 'ParseListInline(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, vs -> ({${_paramPrefix}}${field.valueTypeInfo!.classId}{${_paramPostfix}})AssignValues(GetNewInstance("${field.valueTypeInfo!.classId}", null, instance.getId(), context), objectsByIds, vs, emptyCollectionFactory, context), emptyCollectionFactory)';
+        return 'ParseListInline(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, vs -> ({${_paramPrefix}}${field.valueTypeInfo!.classId}{${_paramPostfix}})AssignValues(GetNewInstance("${field.valueTypeInfo!.classId}", null, instance.getId(), context), objectsByIds, vs, emptyCollectionFactory, context), emptyCollectionFactory, context)';
 
       case ClassFieldType.set:
-        return 'ParseHashSet(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseHashSet(${value}, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
 
       case ClassFieldType.dictionary:
-        return 'ParseDictionary(${value}, ${_getSimplePropertyType(field.keyTypeInfo!, data)}.class, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, k -> ${_getAssignSimpleValueFunction(model, data, field.keyTypeInfo!, 'k')}, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory)';
+        return 'ParseDictionary(${value}, ${_getSimplePropertyType(field.keyTypeInfo!, data)}.class, ${_getSimplePropertyType(field.valueTypeInfo!, data)}.class, k -> ${_getAssignSimpleValueFunction(model, data, field.keyTypeInfo!, 'k')}, v -> ${_getAssignSimpleValueFunction(model, data, field.valueTypeInfo!, 'v')}, emptyCollectionFactory, context)';
     }
   }
 
@@ -712,7 +722,7 @@ ${_makeSummary(' */', indentDepth, false)}''';
       case ClassFieldType.string:
       case ClassFieldType.text:
       case ClassFieldType.undefined:
-        return 'ParseString(${value})';
+        return 'ParseString(${value}, context)';
 
       case ClassFieldType.reference:
         final classEntity = model.cache.getEntity(type.classId!);
@@ -1112,7 +1122,7 @@ public class {${_paramPrefix}}Root{${_paramPostfix}}
         }
     }
 
-{${_paramParserContextSection}}
+{${_paramGetPathByEnumOverloads}}{${_paramParserContextSection}}
 
     public static class ItemsLists
     {{${_paramListItemsListsDeclarations}}
@@ -1372,7 +1382,8 @@ class RectangleInt {
 
   final String _assignValueRowTemplate = '''
 
-                    {${_paramClassName}}.{${_paramPropertyName}} = {${_paramParseFunction}};''';
+                    if (HasField(valuesById, "{${_paramPropertyName}}", instance, context))
+                        {${_paramClassName}}.{${_paramPropertyName}} = {${_paramParseFunction}};''';
 
   final String _listItemsListAssignmentRowTemplate = '''
 
@@ -1429,6 +1440,9 @@ class RectangleInt {
             if (onError != null && context.onError == null)
                 context.onError = onError;
 
+            context.location = null;
+            _inlineItemsCounter.clear();
+
             if (jsonText == null || jsonText.isEmpty())
             {
                 context.logError("jsonText is null or empty");
@@ -1441,7 +1455,7 @@ class RectangleInt {
             var valuesByIds = new HashMap<String, HashMap<String, Object>>();
             var tables = new HashMap<String, ArrayList<IIdentifiable>>();
 
-            JsonRoot jsonRoot;
+            JsonRoot jsonRoot = null;
             try
             {
                 var objectMapper = new ObjectMapper();
@@ -1459,6 +1473,15 @@ class RectangleInt {
                 return root;
             }
 
+            for (var tableName : new String[] {{${_paramTableNames}} })
+            {
+                if (jsonRoot.tables.get(tableName) == null)
+                {
+                    context.logError("The table '" + tableName + "' is missing");
+                    jsonRoot.tables.put(tableName, new ArrayList<>());
+                }
+            }
+
             for (var tableEntry : jsonRoot.tables.entrySet())
             {
                 var className = GetTableClass(tableEntry.getKey(), context);
@@ -1473,6 +1496,11 @@ class RectangleInt {
                 for (var i = 0; i < listItems.size(); i++)
                 {
                     var item = listItems.get(i);
+                    if (item == null)
+                    {
+                        context.logError("Row " + i + " of the table '" + tableEntry.getKey() + "' is not an object");
+                        continue;
+                    }
 
                     var instance = GetNewInstance(className, item, null, context);
                     if (instance == null)
@@ -1488,6 +1516,8 @@ class RectangleInt {
             var allClasses = objectsByIds.keySet();
             for (var objectId : allClasses)
                 objectsByIds.put(objectId, AssignValues(objectsByIds.get(objectId), objectsByIds, valuesByIds.get(objectId), emptyCollectionFactory, context));
+
+            context.location = null;
 
             try
             {
@@ -1570,17 +1600,34 @@ class RectangleInt {
             return instance;
         }
 
+        private static boolean HasField(HashMap<String, Object> valuesById, String field, IIdentifiable instance, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
+        {
+            context.location = instance.getId() + "." + field;
+            if (valuesById.get(field) != null)
+                return true;
+
+            context.logError("The field is missing");
+            return false;
+        }
+
         private static <TKey, TValue> HashMap<TKey, TValue> ParseDictionary(
             Object values,
             Class<TKey> keyClass,
             Class<TValue> valueClass,
             Function<Object, TKey> getKey,
             Function<Object, TValue> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context
         )
         {
             if (values == null)
                 return emptyCollectionFactory.HashMap(keyClass, valueClass);
+
+            if (!(values instanceof java.util.Map))
+            {
+                context.logError("Expected an object, found '" + values + "'");
+                return emptyCollectionFactory.HashMap(keyClass, valueClass);
+            }
 
             var dictionary = (LinkedHashMap<String, Object>)values;
             if (dictionary.isEmpty())
@@ -1599,11 +1646,18 @@ class RectangleInt {
             Object values,
             Class<T> valueClass,
             Function<HashMap<String, Object>, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context
         )
         {
             if (values == null)
                 return emptyCollectionFactory.List(valueClass);
+
+            if (!(values instanceof ArrayList))
+            {
+                context.logError("Expected a list, found '" + values + "'");
+                return emptyCollectionFactory.List(valueClass);
+            }
 
             var array = (ArrayList)values;
             if (array.isEmpty())
@@ -1612,6 +1666,11 @@ class RectangleInt {
             var result = new ArrayList<T>();
             for (var jsonValue : array)
             {
+                if (!(jsonValue instanceof java.util.Map))
+                {
+                    context.logError("Expected an object, found '" + jsonValue + "'");
+                    continue;
+                }
                 var inlineValues = (HashMap<String, Object>)jsonValue;
                 result.add(getValue.apply(inlineValues));
             }
@@ -1622,11 +1681,18 @@ class RectangleInt {
             Object values,
             Class<T> valueClass,
             Function<Object, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context
         )
         {
             if (values == null)
                 return emptyCollectionFactory.List(valueClass);
+
+            if (!(values instanceof ArrayList))
+            {
+                context.logError("Expected a list, found '" + values + "'");
+                return emptyCollectionFactory.List(valueClass);
+            }
 
             var array = (ArrayList)values;
             if (array.isEmpty())
@@ -1642,30 +1708,42 @@ class RectangleInt {
             Object values,
             Class<T> valueClass,
             Function<Object, T> getValue,
-            EmptyCollectionFactory emptyCollectionFactory
+            EmptyCollectionFactory emptyCollectionFactory,
+            {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context
         )
         {
             if (values == null)
                 return emptyCollectionFactory.HashSet(valueClass);
 
+            if (!(values instanceof ArrayList))
+            {
+                context.logError("Expected a list, found '" + values + "'");
+                return emptyCollectionFactory.HashSet(valueClass);
+            }
+
             var array = (ArrayList)values;
             if (array.isEmpty())
                 return emptyCollectionFactory.HashSet(valueClass);
 
-            return new HashSet(GceditorJsonParser.ParseList(values, valueClass, getValue, emptyCollectionFactory));
+            return new HashSet(GceditorJsonParser.ParseList(values, valueClass, getValue, emptyCollectionFactory, context));
         }
 
-        private static Boolean ParseBool(Object value, ParserContext context)
+        private static Boolean ParseBool(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
+            if (value instanceof Boolean)
+                return (Boolean)value;
             try {
-                return Integer.parseInt(value.toString()) == 1;
+                var number = Integer.parseInt(value.toString());
+                if (number != 0 && number != 1)
+                    throw new IllegalArgumentException("Expected 0 or 1");
+                return number == 1;
             } catch (Exception ex) {
                 if (context != null) context.logError("[ParseBool] Failed to parse boolean from '" + value + "': " + ex.getMessage());
                 return false;
             }
         }
 
-        private static Integer ParseInt(Object value, ParserContext context)
+        private static Integer ParseInt(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             try {
                 return Integer.parseInt(value.toString());
@@ -1675,7 +1753,7 @@ class RectangleInt {
             }
         }
 
-        private static Long ParseLong(Object value, ParserContext context)
+        private static Long ParseLong(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             try {
                 return Long.parseLong(value.toString());
@@ -1685,7 +1763,7 @@ class RectangleInt {
             }
         }
 
-        private static Float ParseFloat(Object value, ParserContext context)
+        private static Float ParseFloat(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             try {
                 return Float.parseFloat(value.toString());
@@ -1695,7 +1773,7 @@ class RectangleInt {
             }
         }
 
-        private static Double ParseDouble(Object value, ParserContext context)
+        private static Double ParseDouble(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             try {
                 return Double.parseDouble(value.toString());
@@ -1705,17 +1783,21 @@ class RectangleInt {
             }
         }
 
-        private static String ParseString(Object value)
+        private static String ParseString(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
-            return value.toString();
+            if (value instanceof String)
+                return (String)value;
+
+            context.logError("Expected a string, found '" + value + "'");
+            return "";
         }
 
-        private static <T extends IIdentifiable> T ParseReference(Object value, HashMap<String, IIdentifiable> objectsByIds, ParserContext context)
+        private static <T extends IIdentifiable> T ParseReference(Object value, HashMap<String, IIdentifiable> objectsByIds, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             if (value == null)
                 return null;
-            var id = value.toString();
-            if (id == null || id.isEmpty())
+            var id = ParseString(value, context);
+            if (id.isEmpty())
                 return null;
 
             T result = (T)objectsByIds.get(id);
@@ -1725,12 +1807,12 @@ class RectangleInt {
             return result;
         }
 
-        private static <T extends Enum<T>> T ParseEnum(Object value, Class<T> enumClass, ParserContext context)
+        private static <T extends Enum<T>> T ParseEnum(Object value, Class<T> enumClass, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             if (value == null)
                 return null;
-            var id = value.toString();
-            if (id == null || id.isEmpty())
+            var id = ParseString(value, context);
+            if (id.isEmpty() && enumClass.getEnumConstants().length == 0)
                 return null;
 
             try {
@@ -1741,7 +1823,7 @@ class RectangleInt {
             }
         }
 
-        private static Instant ParseDate(Object value, ParserContext context)
+        private static Instant ParseDate(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             if (value == null)
                 return null;
@@ -1749,9 +1831,6 @@ class RectangleInt {
                 return Instant.ofEpochMilli(((Number)value).longValue());
 
             var date = value.toString();
-            if (date == null || date.isEmpty())
-                return null;
-
             try {
                 return Instant.ofEpochMilli(Long.parseLong(date));
             } catch (Exception e) {
@@ -1760,7 +1839,7 @@ class RectangleInt {
             }
         }
 
-        private static Duration ParseDuration(Object value, ParserContext context)
+        private static Duration ParseDuration(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             if (value == null)
                 return null;
@@ -1768,9 +1847,6 @@ class RectangleInt {
                 return Duration.ofMillis(((Number)value).longValue());
 
             var duration = value.toString();
-            if (duration == null || duration.isEmpty())
-                return null;
-
             try {
                 return Duration.ofMillis(Long.parseLong(duration));
             } catch (Exception e) {
@@ -1796,12 +1872,10 @@ class RectangleInt {
             return valueString.split(";");
         }
 
-        private static Vector2 ParseVector2(Object value, ParserContext context)
+        private static Vector2 ParseVector2(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 2) {
+            if (parts.length != 2) {
                 if (context != null) context.logError("[ParseVector2] Failed to parse Vector2 from '" + value + "': expected 2 components");
                 return null;
             }
@@ -1814,12 +1888,10 @@ class RectangleInt {
             }
         }
 
-        private static Vector2Int ParseVector2Int(Object value, ParserContext context)
+        private static Vector2Int ParseVector2Int(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 2) {
+            if (parts.length != 2) {
                 if (context != null) context.logError("[ParseVector2Int] Failed to parse Vector2Int from '" + value + "': expected 2 components");
                 return null;
             }
@@ -1832,12 +1904,10 @@ class RectangleInt {
             }
         }
 
-        private static Vector3 ParseVector3(Object value, ParserContext context)
+        private static Vector3 ParseVector3(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 3) {
+            if (parts.length != 3) {
                 if (context != null) context.logError("[ParseVector3] Failed to parse Vector3 from '" + value + "': expected 3 components");
                 return null;
             }
@@ -1850,12 +1920,10 @@ class RectangleInt {
             }
         }
 
-        private static Vector3Int ParseVector3Int(Object value, ParserContext context)
+        private static Vector3Int ParseVector3Int(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 3) {
+            if (parts.length != 3) {
                 if (context != null) context.logError("[ParseVector3Int] Failed to parse Vector3Int from '" + value + "': expected 3 components");
                 return null;
             }
@@ -1868,12 +1936,10 @@ class RectangleInt {
             }
         }
 
-        private static Vector4 ParseVector4(Object value, ParserContext context)
+        private static Vector4 ParseVector4(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 4) {
+            if (parts.length != 4) {
                 if (context != null) context.logError("[ParseVector4] Failed to parse Vector4 from '" + value + "': expected 4 components");
                 return null;
             }
@@ -1886,12 +1952,10 @@ class RectangleInt {
             }
         }
 
-        private static Vector4Int ParseVector4Int(Object value, ParserContext context)
+        private static Vector4Int ParseVector4Int(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 4) {
+            if (parts.length != 4) {
                 if (context != null) context.logError("[ParseVector4Int] Failed to parse Vector4Int from '" + value + "': expected 4 components");
                 return null;
             }
@@ -1904,12 +1968,10 @@ class RectangleInt {
             }
         }
 
-        private static Rectangle ParseRectangle(Object value, ParserContext context)
+        private static Rectangle ParseRectangle(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 4) {
+            if (parts.length != 4) {
                 if (context != null) context.logError("[ParseRectangle] Failed to parse Rectangle from '" + value + "': expected 4 components");
                 return null;
             }
@@ -1922,12 +1984,10 @@ class RectangleInt {
             }
         }
 
-        private static RectangleInt ParseRectangleInt(Object value, ParserContext context)
+        private static RectangleInt ParseRectangleInt(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             var parts = GetVectorParts(value);
-            if (parts.length == 0)
-                return null;
-            if (parts.length < 4) {
+            if (parts.length != 4) {
                 if (context != null) context.logError("[ParseRectangleInt] Failed to parse RectangleInt from '" + value + "': expected 4 components");
                 return null;
             }
@@ -1940,12 +2000,12 @@ class RectangleInt {
             }
         }
 
-        private static Long ParseColor(Object value, ParserContext context)
+        private static Long ParseColor(Object value, {${_paramPrefix}}Root{${_paramPostfix}}.ParserContext context)
         {
             return ParseLong(value, context);
         }
 
-{${_paramGetPathByEnumOverloads}}    }
+    }
 ''';
 
   String _escapeJavaString(String s) {
@@ -2101,10 +2161,10 @@ class RectangleInt {
         return v == null ? 'null' : 'new Vector4Int(${v.x}, ${v.y}, ${v.z}, ${v.w})';
       case ClassFieldType.rectangle:
         final r = rawValue is String ? DbModelUtils.parseRectangle(rawValue) : (rawValue is Rectangle ? rawValue : null);
-        return r == null ? 'null' : 'new Rectangle(${_formatJavaFloat(r.x)}f, ${_formatJavaFloat(r.y)}f, ${_formatJavaFloat(r.width)}f, ${_formatJavaFloat(r.height)}f)';
+        return r == null ? 'null' : 'new Rectangle(new Vector2(${_formatJavaFloat(r.x)}f, ${_formatJavaFloat(r.y)}f), new Vector2(${_formatJavaFloat(r.width)}f, ${_formatJavaFloat(r.height)}f))';
       case ClassFieldType.rectangleInt:
         final r = rawValue is String ? DbModelUtils.parseRectangleInt(rawValue) : (rawValue is RectangleInt ? rawValue : null);
-        return r == null ? 'null' : 'new RectangleInt(${r.x}, ${r.y}, ${r.width}, ${r.height})';
+        return r == null ? 'null' : 'new RectangleInt(new Vector2Int(${r.x}, ${r.y}), new Vector2Int(${r.width}, ${r.height}))';
       case ClassFieldType.reference:
         final entity = model.cache.getEntity(typeInfo.classId!);
         if (entity is ClassMetaEntityEnum) {
@@ -2283,8 +2343,8 @@ class RectangleInt {
 
     sb.writeln('        if (root == null)');
     sb.writeln('            root = new ${data.prefix}Root${data.postfix}();');
-    sb.writeln('        root.CreatedBy = "${_escapeJavaString(additionalInfo.user)}";');
-    sb.writeln('        root.CreationTime = "${_escapeJavaString(additionalInfo.date)}";');
+    sb.writeln('        root.CreatedBy = "${_escapeJavaString(additionalInfo.user)}"; // ${BaseGeneratorRunner.stampMarker}');
+    sb.writeln('        root.CreationTime = "${_escapeJavaString(additionalInfo.date)}"; // ${BaseGeneratorRunner.stampMarker}');
     sb.writeln('        root.Initialize(new ArrayList<IIdentifiable>(objectsByIds.values()));');
     sb.writeln('        root.Tables = new TablesList(tables);');
     sb.writeln('        root.PathByEnum = pathByEnum;');

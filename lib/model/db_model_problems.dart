@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:darq/darq.dart';
+import 'package:gceditor/model/db/class_meta_entity.dart';
 import 'package:gceditor/model/db/class_meta_field_description.dart';
 import 'package:gceditor/model/db/db_model.dart';
 import 'package:gceditor/model/db/db_model_shared.dart';
@@ -58,7 +59,54 @@ enum ProblemType {
   unsupportedInheritance,
   unsupportedInterface,
   unsupportedValueType,
-  unsupportedReferenceType,
+  unsupportedDictionaryKeyType,
+  unsupportedRecursiveValueType,
+}
+
+/// Types with fractions have no `Eq` and `Hash` in Rust, so they cannot be keys of a `HashMap`.
+const _unhashableRustKeyTypes = {
+  ClassFieldType.float,
+  ClassFieldType.double,
+  ClassFieldType.color,
+  ClassFieldType.vector2,
+  ClassFieldType.vector3,
+  ClassFieldType.vector4,
+  ClassFieldType.rectangle,
+};
+
+/// Dictionary fields for which no compiling Rust code can be generated.
+Iterable<(ClassMetaEntity, ClassMetaFieldDescription)> findUnsupportedRustDictionaryKeys(DbModel model) sync* {
+  for (final classEntity in model.cache.allClasses) {
+    for (final field in classEntity.fields) {
+      if (field.typeInfo.type == ClassFieldType.dictionary && _unhashableRustKeyTypes.contains(field.keyTypeInfo!.type)) //
+        yield (classEntity, field);
+    }
+  }
+}
+
+/// Fields through which a value type holds itself, directly or through other value types. A C# struct can not.
+/// A collection of the type is fine: it only refers to its items.
+Iterable<(ClassMetaEntity, ClassMetaFieldDescription)> findRecursiveValueTypeFields(DbModel model) sync* {
+  ClassMetaEntity? heldValueType(ClassMetaFieldDescription field) {
+    if (field.typeInfo.type != ClassFieldType.reference) return null;
+    final entity = model.cache.getEntity(field.typeInfo.classId!);
+    return entity is ClassMetaEntity && entity.classType == ClassType.valueType ? entity : null;
+  }
+
+  bool holds(ClassMetaEntity from, ClassMetaEntity target, Set<String> visited) {
+    if (from.id == target.id) return true;
+    if (!visited.add(from.id)) return false;
+    return model.cache.getAllFields(from).map(heldValueType).any((held) => held != null && holds(held, target, visited));
+  }
+
+  for (final classEntity in model.cache.allClasses) {
+    if (classEntity.classType != ClassType.valueType) continue;
+    for (final field in classEntity.fields) {
+      final held = heldValueType(field);
+      if (held != null && holds(held, classEntity, {})) //
+        yield (classEntity, field);
+    }
+  }
 }
 
 List<DbModelProblem> computeProblems(String modelJson) {
@@ -576,7 +624,39 @@ void _computeAndAppendGeneratorProblems(DbModel model, List<DbModelProblem> resu
   final hasGodot = generators.any((g) => g.$type == GeneratorType.gdscript);
   final hasRust = generators.any((g) => g.$type == GeneratorType.rust);
 
+  final hasCsharp = generators.any((g) => g.$type == GeneratorType.csharp);
+
+  if (hasCsharp) {
+    for (final (classEntity, field) in findRecursiveValueTypeFields(model)) {
+      result.add(
+        DbModelProblem(
+          severity: ProblemSeverity.error,
+          type: ProblemType.unsupportedRecursiveValueType,
+          details: 'C#',
+          classId: classEntity.id,
+          fieldId: field.id,
+          value: 'A value type can not hold itself in C#, directly or through other value types',
+        ),
+      );
+    }
+  }
+
   if (!hasGodot && !hasRust) return;
+
+  if (hasRust) {
+    for (final (classEntity, field) in findUnsupportedRustDictionaryKeys(model)) {
+      result.add(
+        DbModelProblem(
+          severity: ProblemSeverity.error,
+          type: ProblemType.unsupportedDictionaryKeyType,
+          details: 'Rust',
+          classId: classEntity.id,
+          fieldId: field.id,
+          value: 'Rust cannot use ${field.keyTypeInfo!.type.name} as a dictionary key',
+        ),
+      );
+    }
+  }
 
   for (final classEntity in model.cache.allClasses) {
     final isInterface = classEntity.classType == ClassType.interface;
@@ -604,18 +684,6 @@ void _computeAndAppendGeneratorProblems(DbModel model, List<DbModelProblem> resu
           details: 'GDScript',
           classId: classEntity.id,
           value: 'Value type will be replaced with reference type (RefCounted) in GDScript',
-        ),
-      );
-    }
-
-    if (hasRust && classEntity.classType == ClassType.referenceType) {
-      result.add(
-        DbModelProblem(
-          severity: ProblemSeverity.warning,
-          type: ProblemType.unsupportedReferenceType,
-          details: 'Rust',
-          classId: classEntity.id,
-          value: 'Reference type will be replaced with value type (struct) in Rust',
         ),
       );
     }
