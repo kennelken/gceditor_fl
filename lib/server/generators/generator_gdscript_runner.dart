@@ -1530,8 +1530,8 @@ static func _parse_dictionary(val: Variant, parse_key: Callable, parse_val: Call
     sb.writeln('\tif root == null:');
     sb.writeln('\t\troot = ${data.prefix}Root${data.postfix}.new()');
     sb.writeln();
-    sb.writeln('\troot.created_by = "${_escapeGdscriptString(additionalInfo.user)}"');
-    sb.writeln('\troot.creation_time = "${_escapeGdscriptString(additionalInfo.date)}"');
+    sb.writeln('\troot.created_by = "${_escapeGdscriptString(additionalInfo.user)}" # ${BaseGeneratorRunner.stampMarker}');
+    sb.writeln('\troot.creation_time = "${_escapeGdscriptString(additionalInfo.date)}" # ${BaseGeneratorRunner.stampMarker}');
     sb.writeln('\troot.initialize(objects_by_ids.values())');
     sb.writeln('\troot.tables = TablesList.new(tables_dict)');
     sb.writeln('\troot.path_by_enum = path_by_enum');

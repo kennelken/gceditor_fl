@@ -2343,8 +2343,8 @@ class RectangleInt {
 
     sb.writeln('        if (root == null)');
     sb.writeln('            root = new ${data.prefix}Root${data.postfix}();');
-    sb.writeln('        root.CreatedBy = "${_escapeJavaString(additionalInfo.user)}";');
-    sb.writeln('        root.CreationTime = "${_escapeJavaString(additionalInfo.date)}";');
+    sb.writeln('        root.CreatedBy = "${_escapeJavaString(additionalInfo.user)}"; // ${BaseGeneratorRunner.stampMarker}');
+    sb.writeln('        root.CreationTime = "${_escapeJavaString(additionalInfo.date)}"; // ${BaseGeneratorRunner.stampMarker}');
     sb.writeln('        root.Initialize(new ArrayList<IIdentifiable>(objectsByIds.values()));');
     sb.writeln('        root.Tables = new TablesList(tables);');
     sb.writeln('        root.PathByEnum = pathByEnum;');

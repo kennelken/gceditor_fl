@@ -2958,8 +2958,8 @@ using Rectangle = System.Drawing.RectangleF;
     sb.writeln();
 
     sb.writeln('            root ??= new ${data.prefix}Root${data.postfix}();');
-    sb.writeln('            root.CreatedBy = "${_escapeCsharpString(additionalInfo.user)}";');
-    sb.writeln('            root.CreationTime = "${_escapeCsharpString(additionalInfo.date)}";');
+    sb.writeln('            root.CreatedBy = "${_escapeCsharpString(additionalInfo.user)}"; // ${BaseGeneratorRunner.stampMarker}');
+    sb.writeln('            root.CreationTime = "${_escapeCsharpString(additionalInfo.date)}"; // ${BaseGeneratorRunner.stampMarker}');
     sb.writeln('            root.Initialize(new List<IIdentifiable>(objectsByIds.Values));');
     sb.writeln('            root.Tables = new TablesList(tables);');
     sb.writeln('            root.PathByEnum = pathByEnum;');

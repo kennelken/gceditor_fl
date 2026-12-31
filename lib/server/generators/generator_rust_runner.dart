@@ -169,12 +169,13 @@ class GeneratorRustRunner extends BaseGeneratorRunner<GeneratorRust> with Output
 
   String _rustFieldName(String id) => _escapeIdentifier(_toSnakeCase(id));
 
-  void _writeDocComment(StringBuffer sb, String description) {
+  void _writeDocComment(StringBuffer sb, String description, [String indent = '']) {
     final trimmed = description.trim();
     if (trimmed.isEmpty) return;
     for (final line in trimmed.split('\n')) {
-      final clean = line.trimRight();
-      sb.writeln(clean.isEmpty ? '///' : '/// $clean');
+      // Trimmed on both sides: rustdoc reads an indented line as code.
+      final clean = line.trim();
+      sb.writeln(clean.isEmpty ? '$indent///' : '$indent/// $clean');
     }
   }
 
@@ -433,6 +434,7 @@ impl ${pair.$1} {
       } else {
         for (var i = 0; i < enumEntity.values.length; i++) {
           final val = enumEntity.values[i];
+          _writeDocComment(sb, val.description, _indent);
           if (i == 0) {
             sb.writeln('${_indent}#[default]');
           }
@@ -449,6 +451,19 @@ impl ${pair.$1} {
         sb.writeln('${_indent}${_indent}match self {');
         for (final val in enumEntity.values) {
           sb.writeln('${_indent}${_indent}${_indent}Self::${_escapeIdentifier(val.id)} => "${val.id}",');
+        }
+        sb.writeln('${_indent}${_indent}}');
+      }
+      sb.writeln('${_indent}}');
+      sb.writeln();
+      sb.writeln('${_indent}/// The description of the value in the project, empty if it has none.');
+      sb.writeln('${_indent}pub fn description(&self) -> &\'static str {');
+      if (enumEntity.values.isEmpty) {
+        sb.writeln('${_indent}${_indent}""');
+      } else {
+        sb.writeln('${_indent}${_indent}match self {');
+        for (final val in enumEntity.values) {
+          sb.writeln('${_indent}${_indent}${_indent}Self::${_escapeIdentifier(val.id)} => "${_escapeRustString(val.description)}",');
         }
         sb.writeln('${_indent}${_indent}}');
       }
@@ -817,6 +832,7 @@ $code''';
         if (data.useSerde && rustField != field.id) {
           sb.writeln('${_indent}#[serde(rename = "${field.id}")]');
         }
+        _writeDocComment(sb, field.description, _indent);
         final foryAttr = _getForyFieldAttribute(data, field);
         if (foryAttr != null) {
           sb.writeln('${_indent}$foryAttr');
@@ -3060,8 +3076,8 @@ fn parse_hash_map<K: std::cmp::Eq + std::hash::Hash, V, Fk: Fn(&str, &mut Parser
     final sb = StringBuffer();
     sb.writeln('${_indent}pub fn create() -> Self {');
     sb.writeln('${_indent}${_indent}let mut root = Self {');
-    sb.writeln('${_indent}${_indent}${_indent}created_by: "${_escapeRustString(additionalInfo.user)}".to_string(),');
-    sb.writeln('${_indent}${_indent}${_indent}creation_time: "${_escapeRustString(additionalInfo.date)}".to_string(),');
+    sb.writeln('${_indent}${_indent}${_indent}created_by: "${_escapeRustString(additionalInfo.user)}".to_string(), // ${BaseGeneratorRunner.stampMarker}');
+    sb.writeln('${_indent}${_indent}${_indent}creation_time: "${_escapeRustString(additionalInfo.date)}".to_string(), // ${BaseGeneratorRunner.stampMarker}');
     sb.writeln('${_indent}${_indent}${_indent}..Default::default()');
     sb.writeln('${_indent}${_indent}};');
     sb.writeln();

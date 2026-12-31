@@ -310,6 +310,44 @@ void main() {
     }
   });
 
+  test('Embedded data is not rewritten when only the date or the user changes', () async {
+    final outputFolder = Directory.systemTemp.createTempSync('gceditor_embedded_stamp_test');
+    try {
+      final model = _sampleModel();
+      final settings = _rustSettings('model_root')..embedData = true;
+      Future<String> generate(String date, String user) async {
+        final info = GeneratorAdditionalInformation(date: date, user: user);
+        final result = await GeneratorRustRunner().execute(outputFolder.path, model, settings, info);
+        expect(result.success, isTrue, reason: result.error);
+        return File('${outputFolder.path}/model_root.rs').readAsStringSync();
+      }
+
+      final first = await generate('2000-01-01', 'First');
+      expect(await generate('2001-02-03', 'Second'), first);
+    } finally {
+      outputFolder.deleteSync(recursive: true);
+    }
+  });
+
+  test('Fields and enum values keep their descriptions', () async {
+    final outputFolder = Directory.systemTemp.createTempSync('gceditor_descriptions_test');
+    try {
+      final model = _sampleModel();
+      final element = model.classes.firstWhere((c) => c.id == 'Element') as ClassMetaEntityEnum;
+      element.values.first.description = 'Burns "everything"';
+      (model.classes.firstWhere((c) => c.id == 'Weapon') as ClassMetaEntity).fields.first.description = 'Harm of one hit';
+      final result = await GeneratorRustRunner()
+          .execute(outputFolder.path, model, _rustSettings('model_root'), GeneratorAdditionalInformation(date: '2000-01-01', user: 'Test'));
+      expect(result.success, isTrue, reason: result.error);
+      final code = File('${outputFolder.path}/model_root.rs').readAsStringSync();
+      expect(code, contains('/// Harm of one hit'));
+      expect(code, contains('/// Burns "everything"'));
+      expect(code, contains(r'Self::Fire => "Burns \"everything\""'));
+    } finally {
+      outputFolder.deleteSync(recursive: true);
+    }
+  });
+
   test('A value type that holds itself is reported for C#', () {
     final model = DbModel();
     model.classes.addAll([
