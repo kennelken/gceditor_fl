@@ -153,19 +153,23 @@ class CommandOkResponse extends BaseCommand implements IBaseCommand, BaseRespons
   @override
   BaseCommand? sourceCommand;
 
-  CommandOkResponse({this.sourceCommand});
+  /// Filled in the response to the authentication. Null if the server is too old to send it
+  String? serverVersion;
+
+  CommandOkResponse({this.sourceCommand, this.serverVersion});
 
   @override
   CommandType get type => CommandType.ok;
 
   @override
   String? parse(Uint8List data) {
+    serverVersion = data.isEmpty ? null : utf8.decode(data);
     return null;
   }
 
   @override
   List<int> getPayload() {
-    return List.empty();
+    return utf8.encode(serverVersion ?? '');
   }
 }
 

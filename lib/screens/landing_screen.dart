@@ -111,12 +111,16 @@ class LandingScreenState extends State<LandingScreen> {
                               ),
                               FittedBox(
                                 child: Padding(
-                                  padding: EdgeInsets.all(15.0 * kScale),
+                                  padding: EdgeInsets.fromLTRB(15.0 * kScale, 15.0 * kScale, 15.0 * kScale, 0),
                                   child: Text(
                                     Config.appName,
                                     style: kStyle.kTextBigger2,
                                   ),
                                 ),
+                              ),
+                              Text(
+                                Config.appVersion,
+                                style: kStyle.kTextExtraSmallInactive,
                               ),
                             ],
                           ),

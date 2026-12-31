@@ -5,6 +5,9 @@ import 'package:gceditor/model/log_level.dart';
 
 class Config {
   static const String appName = 'gceditor';
+
+  /// The release tag, passed by CI with `--dart-define=APP_VERSION=...`
+  static const String appVersion = String.fromEnvironment('APP_VERSION', defaultValue: 'dev');
   static const String defaultIp = '127.0.0.1';
   static const int portMin = 7223;
   static const int portMax = 7323;

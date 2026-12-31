@@ -2,6 +2,7 @@ name: main
 
 env:
   flutterVersion: "3.47.0"
+  appVersion: ${{ github.event.release.tag_name || 'dev' }}
 
 on:
   push:
@@ -32,7 +33,7 @@ jobs:
       - name: Build windows
         run: |
           flutter config --enable-windows-desktop
-          flutter build windows --release
+          flutter build windows --release "--dart-define=APP_VERSION=${{ env.appVersion }}"
 
       - name: Build mcp server
         shell: bash
@@ -69,7 +70,7 @@ jobs:
         run: flutter pub get
 
       - name: Build web
-        run: flutter build web --release
+        run: flutter build web --release "--dart-define=APP_VERSION=${{ env.appVersion }}"
 
       - name: Prepare web folder
         run: |
@@ -105,7 +106,7 @@ jobs:
       - name: Build linux
         run: |
           flutter config --enable-linux-desktop
-          flutter build linux --release
+          flutter build linux --release "--dart-define=APP_VERSION=${{ env.appVersion }}"
 
       - name: Build mcp server
         run: |
@@ -144,7 +145,7 @@ jobs:
       - name: Build macos
         run: |
           flutter config --enable-macos-desktop
-          flutter build macos --release
+          flutter build macos --release "--dart-define=APP_VERSION=${{ env.appVersion }}"
 
       - name: Build mcp server
         run: |

@@ -194,6 +194,8 @@ class ClientApp {
       final authResponse = await _commandsProcessor!.sendCommand<CommandOkResponse>(CommandRequestAuthentication()..authData = authData);
       if (authResponse != null) {
         _isAuthorized = true;
+        providerContainer.read(logStateProvider).addMessage(LogEntry(
+            LogLevel.log, 'ClientApp: connected to server $ipAddress:$port, server version: ${authResponse.serverVersion ?? 'unknown'}'));
       } else {
         return 'Invalid credentials';
       }

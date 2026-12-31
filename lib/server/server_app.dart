@@ -178,7 +178,7 @@ class ServerApp {
           final isValid = await providerContainer.read(authListStateProvider).isValidAuth(command.authData);
           if (isValid) {
             _authorizedClients[client] = command.authData!.login;
-            _commandProcessorByClient[client]!.sendCommand(CommandOkResponse(), command);
+            _commandProcessorByClient[client]!.sendCommand(CommandOkResponse(serverVersion: Config.appVersion), command);
           } else {
             _commandProcessorByClient[client]!.sendCommand(CommandErrorResponse(message: 'Invalid auth credentials'), command);
             providerContainer.read(logStateProvider).addMessage(LogEntry(LogLevel.error, 'ServerApp: Invalid auth credentials'));
